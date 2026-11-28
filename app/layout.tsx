@@ -7,6 +7,8 @@ import { ServiceWorkerRegistration } from "@/components/ServiceWorkerRegistratio
 import { FirstSaveNudge } from "@/components/FirstSaveNudge";
 import { FirstVisitNudge } from "@/components/FirstVisitNudge";
 import { BackToTop } from "@/components/BackToTop";
+import { seasonScript } from "@/lib/seasons";
+import { chiTodayKey } from "@/lib/clock";
 import "./globals.css";
 
 // UX10 — self-hosted via next/font (no render-blocking Google Fonts request,
@@ -51,13 +53,18 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${inter.variable} ${oswald.variable}`}>
+    // suppressHydrationWarning: the season script below sets data-season on
+    // <html> before React hydrates, so that one attribute is meant to differ.
+    <html lang="en" className={`${inter.variable} ${oswald.variable}`} suppressHydrationWarning>
       <head>
         {/* Vitals (roadmap 3.5): the Mapbox static map is the LCP asset on event
             and venue pages. dns-prefetch (not preconnect) warms DNS without
             holding a TCP/TLS handshake open on the many pages that show no map.
             Fonts are now self-hosted via next/font — no Google Fonts request. */}
         <link rel="dns-prefetch" href="https://api.mapbox.com" />
+        {/* Seasonal logo accent (lib/seasons.ts): the browser picks the season
+            before first paint, so ~370 fully static pages never freeze one. */}
+        <script dangerouslySetInnerHTML={{ __html: seasonScript(chiTodayKey()) }} />
       </head>
       <body>
         {children}
