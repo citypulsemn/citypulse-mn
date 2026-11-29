@@ -110,9 +110,23 @@ body::before {
 .section-nav-link:hover { color: var(--gold); border-color: var(--line); }
 .brand { display: flex; align-items: center; gap: 14px; text-decoration: none; color: var(--cream); }
 .brand svg { display: block; }
-/* Seasonal logo accents (lib/seasons.ts): off unless the season script names one. */
+/* Seasonal logo accents (lib/seasons.ts): off unless the season script names one.
+   .brand.preview-X pins a season for /admin/seasons and ignores the date. */
 .brand .season { display: none; }
-[data-season="winter"] .brand .s-winter { display: inline; }
+[data-season="newyear"] .brand:not([class*="preview-"]) .s-newyear, .brand.preview-newyear .s-newyear,
+[data-season="carnival"] .brand:not([class*="preview-"]) .s-carnival, .brand.preview-carnival .s-carnival,
+[data-season="valentine"] .brand:not([class*="preview-"]) .s-valentine, .brand.preview-valentine .s-valentine,
+[data-season="stpatrick"] .brand:not([class*="preview-"]) .s-stpatrick, .brand.preview-stpatrick .s-stpatrick,
+[data-season="july4"] .brand:not([class*="preview-"]) .s-july4, .brand.preview-july4 .s-july4,
+[data-season="fair"] .brand:not([class*="preview-"]) .s-fair, .brand.preview-fair .s-fair,
+[data-season="halloween"] .brand:not([class*="preview-"]) .s-halloween, .brand.preview-halloween .s-halloween,
+[data-season="winter"] .brand:not([class*="preview-"]) .s-winter, .brand.preview-winter .s-winter { display: inline; }
+/* /admin/seasons preview tiles: desktop size, then phone size. */
+.season-preview { display: flex; align-items: center; gap: 28px; margin-top: 10px; padding: 12px 14px; background: var(--navy-900); border-radius: 10px; }
+.season-preview-sm .brand svg { width: 30px; height: auto; }
+.season-preview-sm .brand .cp { font-size: 18px; }
+/* Pride recolours the skyline itself with a rainbow, rather than adding to it. */
+[data-season="pride"] .brand:not([class*="preview-"]) .skyline, .brand.preview-pride .skyline { stroke: url(#cp-pride); }
 .brand .word { display: flex; flex-direction: column; line-height: 1; }
 .brand .cp { font-family: var(--font-oswald); font-weight: 600; font-size: clamp(18px, 1.4vw + 14px, 22px); letter-spacing: 0.06em; color: var(--cream); }
 .brand .mn { font-family: var(--font-oswald); font-weight: 400; font-size: 11px; letter-spacing: 0.55em; color: var(--gold); margin-top: 3px; padding-left: 2px; }

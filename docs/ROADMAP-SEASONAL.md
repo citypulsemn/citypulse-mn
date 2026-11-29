@@ -4,6 +4,13 @@
 > design change from the draft below: the **browser** picks the season (a
 > 3-line inline script), not the server, because ~370 pages are fully static and
 > a server stamp would freeze on them. Decision 1 below is updated to match.
+>
+> **S2 BUILT 29 Nov 2026, with S3's carnival slot folded in**; see
+> `deploy-history/DEPLOY-SEASONAL-S2.md`. All nine seasons from the menu are
+> drawn. Pride runs **all of June** (the festival weekend isn't
+> rule-predictable). The Winter Carnival is wired up but shows nothing until
+> its dates are typed into `CARNIVAL_DATES` in `lib/seasons.ts`. What's left of
+> S3 is only the optional ops-digest nudge; S4 (email) is still open.
 
 *28 Nov 2026. Taren's ask: "simple and on theme
 graphic updates that only run during specific events or time ranges." Recon'd

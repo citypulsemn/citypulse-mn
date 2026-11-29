@@ -1,5 +1,100 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { nthWeekday, seasonRanges, pickSeason, seasonScript } from "../seasons";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { nthWeekday, seasonRanges, pickSeason, seasonScript, ACCENTS, SEASON_IDS, SEASON_NAMES } from "../seasons";
+import { contrastRatio } from "../contrast";
+
+const at = (day: string) => pickSeason(day, seasonRanges(day));
+
+describe("every season's window — first day in, last day in, a day either side out", () => {
+  it.each([
+    // [season, day before, first day, last day, day after]
+    ["newyear", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"],
+    ["valentine", "2027-02-09", "2027-02-10", "2027-02-14", "2027-02-15"],
+    ["stpatrick", "2027-03-13", "2027-03-14", "2027-03-17", "2027-03-18"],
+    ["pride", "2027-05-31", "2027-06-01", "2027-06-30", "2027-07-01"],
+    ["july4", "2027-06-30", "2027-07-01", "2027-07-04", "2027-07-05"],
+    ["halloween", "2027-10-23", "2027-10-24", "2027-10-31", "2027-11-01"],
+  ])("%s", (id, before, first, last, after) => {
+    expect(at(before)).not.toBe(id);
+    expect(at(first)).toBe(id);
+    expect(at(last)).toBe(id);
+    expect(at(after)).not.toBe(id);
+  });
+
+  it("New Year's Day is caught from the previous year's window", () => {
+    expect(at("2026-01-01")).toBe("newyear");
+  });
+  it("Dec 30 is still winter and Dec 31 hands over to New Year's", () => {
+    expect(at("2026-12-30")).toBe("winter");
+    expect(at("2026-12-31")).toBe("newyear");
+  });
+  it("Pride hands straight over to the Fourth on Jul 1", () => {
+    expect(at("2026-06-30")).toBe("pride");
+    expect(at("2026-07-01")).toBe("july4");
+  });
+});
+
+describe("State Fair — the 12 days ending Labor Day", () => {
+  it.each([
+    [2025, "2025-08-21", "2025-09-01"],
+    [2026, "2026-08-27", "2026-09-07"],
+    [2027, "2027-08-26", "2027-09-06"],
+  ])("%i runs %s → %s", (_y, first, last) => {
+    expect(at(first)).toBe("fair");
+    expect(at(last)).toBe("fair");
+    const before = new Date(`${first}T12:00:00Z`);
+    before.setUTCDate(before.getUTCDate() - 1);
+    expect(at(before.toISOString().slice(0, 10))).toBeNull();
+    const after = new Date(`${last}T12:00:00Z`);
+    after.setUTCDate(after.getUTCDate() + 1);
+    expect(at(after.toISOString().slice(0, 10))).toBeNull();
+  });
+  it("it always opens on a Thursday and closes on a Monday", () => {
+    for (let y = 2025; y <= 2035; y++) {
+      const fair = seasonRanges(`${y}-06-01`).filter(([id]) => id === "fair")[1];
+      expect(new Date(`${fair[1]}T12:00:00Z`).getUTCDay()).toBe(4);
+      expect(new Date(`${fair[2]}T12:00:00Z`).getUTCDay()).toBe(1);
+    }
+  });
+});
+
+describe("honest emptiness", () => {
+  it("the Winter Carnival never shows while no dates are typed in", () => {
+    for (const day of ["2027-01-25", "2027-01-30", "2027-02-05"]) expect(at(day)).not.toBe("carnival");
+    expect(seasonRanges("2027-01-30").some(([id]) => id === "carnival")).toBe(false);
+  });
+  it("ordinary days have no season", () => {
+    for (const day of ["2027-01-15", "2027-04-20", "2027-08-10", "2027-09-20", "2027-11-10"]) {
+      expect(at(day)).toBeNull();
+    }
+  });
+});
+
+describe("drift guard — every season is drawn and has a CSS rule", () => {
+  const root = join(__dirname, "..", "..");
+  const css = readFileSync(join(root, "app", "globals.css"), "utf8");
+  const logo = readFileSync(join(root, "components", "Logo.tsx"), "utf8");
+  it.each(SEASON_IDS)("%s", (id) => {
+    expect(css).toContain(`[data-season="${id}"] .brand:not([class*="preview-"])`);
+    expect(css).toContain(`.brand.preview-${id} `);
+    if (id !== "pride") expect(logo).toContain(`"season s-${id}"`);
+  });
+});
+
+describe("accents", () => {
+  it("every season has a name and at least one colour", () => {
+    for (const id of SEASON_IDS) {
+      expect(SEASON_NAMES[id]).toBeTruthy();
+      expect(ACCENTS[id].length).toBeGreaterThan(0);
+    }
+  });
+  it("every accent colour reaches 3:1 on the navy header (WCAG graphics)", () => {
+    for (const id of SEASON_IDS) {
+      for (const c of ACCENTS[id]) expect(contrastRatio(c, "#0e1830"), `${id} ${c}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
 
 describe("nthWeekday — Thanksgiving is the 4th Thursday of November", () => {
   it.each([
@@ -15,12 +110,10 @@ describe("nthWeekday — Thanksgiving is the 4th Thursday of November", () => {
 });
 
 describe("pickSeason — winter runs the day after Thanksgiving through Dec 30", () => {
-  const at = (day: string) => pickSeason(day, seasonRanges(day));
-
   it("Thanksgiving itself is not winter", () => expect(at("2026-11-26")).toBeNull());
   it("the day after is the first day", () => expect(at("2026-11-27")).toBe("winter"));
   it("Dec 30 is the last day", () => expect(at("2026-12-30")).toBe("winter"));
-  it("Dec 31 is out (kept for New Year's)", () => expect(at("2026-12-31")).toBeNull());
+  it("Dec 31 is not winter (it's New Year's)", () => expect(at("2026-12-31")).toBe("newyear"));
   it("the window moves with Thanksgiving (2029 starts Nov 23)", () => {
     expect(at("2029-11-22")).toBeNull();
     expect(at("2029-11-23")).toBe("winter");
@@ -67,12 +160,20 @@ describe("seasonScript — the shipped inline script, run as the browser runs it
   it("midnight Chicago after Thanksgiving (06:00Z) turns winter on", () => {
     expect(run("2026-11-27T06:00:00Z")).toBe("winter");
   });
-  it("11:59 PM Chicago on Dec 30 is still winter, midnight is not", () => {
+  it("11:59 PM Chicago on Dec 30 is still winter; midnight hands over to New Year's", () => {
     expect(run("2026-12-31T05:59:00Z")).toBe("winter");
-    expect(run("2026-12-31T06:00:00Z")).toBeNull();
+    expect(run("2026-12-31T06:00:00Z")).toBe("newyear");
   });
-  it("a summer day sets nothing", () => {
-    expect(run("2026-07-04T17:00:00Z")).toBeNull();
+  it("Jan 1 is New Year's, Jan 2 at midnight Chicago sets nothing", () => {
+    expect(run("2027-01-02T05:59:00Z")).toBe("newyear");
+    expect(run("2027-01-02T06:00:00Z")).toBeNull();
+  });
+  it("the Fourth (CDT, -5) turns on at 05:00Z, not 06:00Z", () => {
+    expect(run("2027-07-01T04:59:00Z")).toBe("pride");
+    expect(run("2027-07-01T05:00:00Z")).toBe("july4");
+  });
+  it("an ordinary summer day sets nothing", () => {
+    expect(run("2026-08-10T17:00:00Z")).toBeNull();
   });
   it("never throws when Intl is broken — the site just stays unseasoned", () => {
     const script = seasonScript("2026-11-28");

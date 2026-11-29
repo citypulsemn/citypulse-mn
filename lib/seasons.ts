@@ -19,7 +19,52 @@
  * overlapping seasons, list the more specific one first.
  */
 
-export type SeasonId = "winter";
+export type SeasonId =
+  | "newyear"
+  | "carnival"
+  | "valentine"
+  | "stpatrick"
+  | "pride"
+  | "july4"
+  | "fair"
+  | "halloween"
+  | "winter";
+
+/**
+ * Accent colours per season, used by components/Logo.tsx. Every one must reach
+ * 3:1 against the navy header (WCAG 1.4.11, graphics); the test enforces it.
+ */
+export const ACCENTS: Record<SeasonId, string[]> = {
+  newyear: ["#c9a961", "#f1ece0"],
+  carnival: ["#a8dcf0"],
+  valentine: ["#f07894"],
+  stpatrick: ["#5cc274"],
+  pride: ["#ff5a5a", "#ffa24c", "#ffe066", "#5fd068", "#5aa9ff", "#b77dff"],
+  july4: ["#ff5a5a", "#f1ece0", "#5aa9ff"],
+  fair: ["#f1ece0"],
+  halloween: ["#f08a3c"],
+  winter: ["#f1ece0"],
+};
+
+/** Plain names for the admin preview. */
+export const SEASON_NAMES: Record<SeasonId, string> = {
+  newyear: "New Year's",
+  carnival: "St. Paul Winter Carnival",
+  valentine: "Valentine's Day",
+  stpatrick: "St. Patrick's Day",
+  pride: "Pride Month",
+  july4: "Fourth of July",
+  fair: "State Fair",
+  halloween: "Halloween",
+  winter: "Winter holidays",
+};
+
+/**
+ * WINTER CARNIVAL DATES — typed in by hand each year, because they move and no
+ * rule predicts them. Never guess: a year with no entry shows no carnival.
+ * Add a line like  2027: ["2027-01-28", "2027-02-07"],  from the official dates.
+ */
+const CARNIVAL_DATES: Record<number, [string, string]> = {};
 
 /** [id, firstDay, lastDay], both inclusive Chicago day keys "YYYY-MM-DD". */
 export type SeasonRange = [SeasonId, string, string];
@@ -42,17 +87,38 @@ function addDays(key: string, days: number): string {
   return dayKey(new Date(Date.UTC(y, m - 1, d + days)));
 }
 
-const SEASONS: { id: SeasonId; window: (year: number) => [string, string] }[] = [
-  // Day after Thanksgiving through Dec 30 (Dec 31 is left for New Year's in S2).
+/** Labor Day: the 1st Monday of September. */
+const laborDay = (y: number) => nthWeekday(y, 9, 1, 1);
+
+// First match wins. None of the rule/fixed windows overlap today; a typed-in
+// carnival window is listed early so it wins if it ever brushes Valentine's.
+const SEASONS: { id: SeasonId; window: (year: number) => [string, string] | undefined }[] = [
+  { id: "newyear", window: (y) => [`${y}-12-31`, `${y + 1}-01-01`] },
+  { id: "carnival", window: (y) => CARNIVAL_DATES[y] },
+  { id: "valentine", window: (y) => [`${y}-02-10`, `${y}-02-14`] },
+  { id: "stpatrick", window: (y) => [`${y}-03-14`, `${y}-03-17`] },
+  // All of June. Twin Cities Pride's festival weekend moves and isn't rule-
+  // predictable, so the month is the honest window.
+  { id: "pride", window: (y) => [`${y}-06-01`, `${y}-06-30`] },
+  { id: "july4", window: (y) => [`${y}-07-01`, `${y}-07-04`] },
+  // The Minnesota State Fair is the 12 days ending Labor Day (Thursday → Monday).
+  { id: "fair", window: (y) => [addDays(laborDay(y), -11), laborDay(y)] },
+  { id: "halloween", window: (y) => [`${y}-10-24`, `${y}-10-31`] },
+  // Day after Thanksgiving through Dec 30 (Dec 31 belongs to New Year's).
   { id: "winter", window: (y) => [addDays(nthWeekday(y, 11, 4, 4), 1), `${y}-12-30`] },
 ];
+
+export const SEASON_IDS: SeasonId[] = SEASONS.map((s) => s.id);
 
 /** Every season range for the year of `todayKey` and the years either side. */
 export function seasonRanges(todayKey: string): SeasonRange[] {
   const y = Number(todayKey.slice(0, 4));
   const out: SeasonRange[] = [];
   for (const year of [y - 1, y, y + 1]) {
-    for (const s of SEASONS) out.push([s.id, ...s.window(year)]);
+    for (const s of SEASONS) {
+      const w = s.window(year);
+      if (w) out.push([s.id, ...w]);
+    }
   }
   return out;
 }

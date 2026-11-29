@@ -13,6 +13,7 @@ const TABS = [
   { href: "/admin/growth", label: "Growth" },
   { href: "/admin/digest", label: "Digest" },
   { href: "/admin/instagram", label: "Instagram" },
+  { href: "/admin/seasons", label: "Seasons" },
   { href: "/admin/submissions", label: "Submissions" },
   { href: "/admin/reports", label: "Reports" },
 ];
