@@ -12,7 +12,6 @@ describe("every season's window — first day in, last day in, a day either side
     ["newyear", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"],
     ["valentine", "2027-02-09", "2027-02-10", "2027-02-14", "2027-02-15"],
     ["stpatrick", "2027-03-13", "2027-03-14", "2027-03-17", "2027-03-18"],
-    ["pride", "2027-05-31", "2027-06-01", "2027-06-30", "2027-07-01"],
     ["july4", "2027-06-30", "2027-07-01", "2027-07-04", "2027-07-05"],
     ["halloween", "2027-10-23", "2027-10-24", "2027-10-31", "2027-11-01"],
   ])("%s", (id, before, first, last, after) => {
@@ -28,10 +27,6 @@ describe("every season's window — first day in, last day in, a day either side
   it("Dec 30 is still winter and Dec 31 hands over to New Year's", () => {
     expect(at("2026-12-30")).toBe("winter");
     expect(at("2026-12-31")).toBe("newyear");
-  });
-  it("Pride hands straight over to the Fourth on Jul 1", () => {
-    expect(at("2026-06-30")).toBe("pride");
-    expect(at("2026-07-01")).toBe("july4");
   });
 });
 
@@ -65,7 +60,7 @@ describe("honest emptiness", () => {
     expect(seasonRanges("2027-01-30").some(([id]) => id === "carnival")).toBe(false);
   });
   it("ordinary days have no season", () => {
-    for (const day of ["2027-01-15", "2027-04-20", "2027-08-10", "2027-09-20", "2027-11-10"]) {
+    for (const day of ["2027-01-15", "2027-04-20", "2027-06-15", "2027-08-10", "2027-09-20", "2027-11-10"]) {
       expect(at(day)).toBeNull();
     }
   });
@@ -78,7 +73,7 @@ describe("drift guard — every season is drawn and has a CSS rule", () => {
   it.each(SEASON_IDS)("%s", (id) => {
     expect(css).toContain(`[data-season="${id}"] .brand:not([class*="preview-"])`);
     expect(css).toContain(`.brand.preview-${id} `);
-    if (id !== "pride") expect(logo).toContain(`"season s-${id}"`);
+    expect(logo).toContain(`"season s-${id}"`);
   });
 });
 
@@ -169,7 +164,7 @@ describe("seasonScript — the shipped inline script, run as the browser runs it
     expect(run("2027-01-02T06:00:00Z")).toBeNull();
   });
   it("the Fourth (CDT, -5) turns on at 05:00Z, not 06:00Z", () => {
-    expect(run("2027-07-01T04:59:00Z")).toBe("pride");
+    expect(run("2027-07-01T04:59:00Z")).toBeNull();
     expect(run("2027-07-01T05:00:00Z")).toBe("july4");
   });
   it("an ordinary summer day sets nothing", () => {

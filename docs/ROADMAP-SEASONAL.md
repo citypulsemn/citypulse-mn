@@ -7,8 +7,7 @@
 >
 > **S2 BUILT 29 Nov 2026, with S3's carnival slot folded in**; see
 > `deploy-history/DEPLOY-SEASONAL-S2.md`. All nine seasons from the menu are
-> drawn. Pride runs **all of June** (the festival weekend isn't
-> rule-predictable). The Winter Carnival is wired up but shows nothing until
+> drawn except Pride, which Taren dropped on 1 Dec 2026. The Winter Carnival is wired up but shows nothing until
 > its dates are typed into `CARNIVAL_DATES` in `lib/seasons.ts`. What's left of
 > S3 is only the optional ops-digest nudge; S4 (email) is still open.
 
@@ -76,7 +75,7 @@ every window the site looks exactly as it does today.
 | New Year's | Dec 31 → Jan 1 | fixed | fireworks bursts |
 | Valentine's | Feb 10 → Feb 14 | fixed | one small heart on a tower |
 | St. Patrick's | Mar 14 → Mar 17 | fixed | shamrock (St. Paul's parade is the local hook) |
-| Pride | Twin Cities Pride weekend, or all of June | Taren decides which | rainbow stroke on the skyline |
+| ~~Pride~~ | dropped 1 Dec 2026 (Taren) | — | — |
 | Fourth of July | Jul 1 → Jul 4 | fixed | fireworks |
 | State Fair | 12 days ending Labor Day (starts the Thursday before) | rule (1st Monday of Sep) | small Ferris wheel beside the skyline, no fair branding |
 | Halloween | Oct 24 → Oct 31 | fixed | pumpkin + a bat |
@@ -123,7 +122,7 @@ cut detail until it does.
 - **Verify:** golden tests extended, admin preview screenshot, and every accent
   colour checked against navy with `lib/contrast.ts` (≥3:1 for graphics).
 
-### S3 — Manual-date seasons (Winter Carnival, Pride if chosen) · Size **XS**
+### S3 — Manual-date seasons (Winter Carnival) · Size **XS**
 The `manual` entry type keeps a per-year date map that Taren fills in. A test
 pins "no date this year → doesn't show." The ops digest can add a one-line
 reminder when a manual season has no dates for the coming year, but only if
@@ -149,6 +148,6 @@ the voice rules.
 
 ## Open questions for Taren
 
-1. Which seasons from the menu, and should Pride run for the weekend or all of June?
+1. ~~Which seasons, and Pride weekend or June?~~ All but Pride (decided 1 Dec 2026).
 2. Is snowflakes-on-the-skyline the right first one to ship now, while it's in season?
 3. Should the email carry the season too (S4), or keep it site-only?

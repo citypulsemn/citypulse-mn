@@ -125,8 +125,6 @@ body::before {
 .season-preview { display: flex; align-items: center; gap: 28px; margin-top: 10px; padding: 12px 14px; background: var(--navy-900); border-radius: 10px; }
 .season-preview-sm .brand svg { width: 30px; height: auto; }
 .season-preview-sm .brand .cp { font-size: 18px; }
-/* Pride recolours the skyline itself with a rainbow, rather than adding to it. */
-[data-season="pride"] .brand:not([class*="preview-"]) .skyline, .brand.preview-pride .skyline { stroke: url(#cp-pride); }
 .brand .word { display: flex; flex-direction: column; line-height: 1; }
 .brand .cp { font-family: var(--font-oswald); font-weight: 600; font-size: clamp(18px, 1.4vw + 14px, 22px); letter-spacing: 0.06em; color: var(--cream); }
 .brand .mn { font-family: var(--font-oswald); font-weight: 400; font-size: 11px; letter-spacing: 0.55em; color: var(--gold); margin-top: 3px; padding-left: 2px; }

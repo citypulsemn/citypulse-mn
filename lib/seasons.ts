@@ -24,7 +24,6 @@ export type SeasonId =
   | "carnival"
   | "valentine"
   | "stpatrick"
-  | "pride"
   | "july4"
   | "fair"
   | "halloween"
@@ -39,7 +38,6 @@ export const ACCENTS: Record<SeasonId, string[]> = {
   carnival: ["#a8dcf0"],
   valentine: ["#f07894"],
   stpatrick: ["#5cc274"],
-  pride: ["#ff5a5a", "#ffa24c", "#ffe066", "#5fd068", "#5aa9ff", "#b77dff"],
   july4: ["#ff5a5a", "#f1ece0", "#5aa9ff"],
   fair: ["#f1ece0"],
   halloween: ["#f08a3c"],
@@ -52,7 +50,6 @@ export const SEASON_NAMES: Record<SeasonId, string> = {
   carnival: "St. Paul Winter Carnival",
   valentine: "Valentine's Day",
   stpatrick: "St. Patrick's Day",
-  pride: "Pride Month",
   july4: "Fourth of July",
   fair: "State Fair",
   halloween: "Halloween",
@@ -97,9 +94,6 @@ const SEASONS: { id: SeasonId; window: (year: number) => [string, string] | unde
   { id: "carnival", window: (y) => CARNIVAL_DATES[y] },
   { id: "valentine", window: (y) => [`${y}-02-10`, `${y}-02-14`] },
   { id: "stpatrick", window: (y) => [`${y}-03-14`, `${y}-03-17`] },
-  // All of June. Twin Cities Pride's festival weekend moves and isn't rule-
-  // predictable, so the month is the honest window.
-  { id: "pride", window: (y) => [`${y}-06-01`, `${y}-06-30`] },
   { id: "july4", window: (y) => [`${y}-07-01`, `${y}-07-04`] },
   // The Minnesota State Fair is the 12 days ending Labor Day (Thursday → Monday).
   { id: "fair", window: (y) => [addDays(laborDay(y), -11), laborDay(y)] },

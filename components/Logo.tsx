@@ -41,15 +41,7 @@ export function Logo({ preview }: { preview?: SeasonId } = {}) {
         strokeLinejoin="round"
         aria-hidden="true"
       >
-        <defs>
-          <linearGradient id="cp-pride" gradientUnits="userSpaceOnUse" x1="6" y1="0" x2="74" y2="0">
-            {A.pride.map((c, i) => (
-              <stop key={c} offset={i / (A.pride.length - 1)} stopColor={c} />
-            ))}
-          </linearGradient>
-        </defs>
         <path
-          className="skyline"
           d="M6 56 V42 H14 V52 H20 V30 H26 V20 L30 16 L34 20 V30 H40 V8 H44 V6 H48 V8 V34 H54 V26 H60 V18 H64 V14 H68 V18 V40 H74 V56"
         />
         <g strokeLinecap="round">

@@ -14,7 +14,6 @@ on and off by Chicago date:
 | Winter Carnival | **only once dates are typed in** | ice-blue spires, one with a flag |
 | Valentine's | Feb 10 → 14 | two pink hearts |
 | St. Patrick's | Mar 14 → 17 | a green shamrock |
-| Pride | all of June | the skyline itself turns rainbow |
 | Fourth of July | Jul 1 → 4 | red, cream and blue fireworks |
 | State Fair | the 12 days ending Labor Day (Thu → Mon) | a Ferris wheel on the left roof |
 | Halloween | Oct 24 → 31 | an orange moon with a bat, and a second bat |
@@ -32,16 +31,14 @@ year.
 | `lib/seasons.ts` | Nine seasons, `ACCENTS` (the colours), `SEASON_NAMES`, `SEASON_IDS`, Labor Day rule, empty `CARNIVAL_DATES` |
 | `lib/__tests__/seasons.test.ts` | 20 → 48 tests (below) |
 | `components/Logo.tsx` | Draws all accents; optional `preview` prop for the admin page; `burst`/`heart`/bat helpers |
-| `app/globals.css` | One show-rule per season, Pride's rainbow stroke, preview tile styles |
+| `app/globals.css` | One show-rule per season, preview tile styles |
 | `app/admin/seasons/page.tsx` | The preview page (per-request, no DB) |
 | `components/admin/AdminTabs.tsx` | The "Seasons" tab |
 
 ## Design decisions
 
-- **Pride = all of June.** Twin Cities Pride's festival weekend moves, and no
-  rule predicts it reliably. Guessing it would break the honest-dates stance.
-  To narrow it to the weekend instead, make it a typed-in season like the
-  carnival.
+- **Pride was removed on 1 Dec 2026** (Taren's call). June is plain, and a
+  test pins it.
 - **The Winter Carnival shows nothing until you add its dates.** Add one line
   per year to `CARNIVAL_DATES` in `lib/seasons.ts`, e.g.
   `2027: ["2027-01-28", "2027-02-07"],`, using the official dates. Then push.
@@ -50,7 +47,7 @@ year.
   ending Labor Day". The test checks it opens on a Thursday and closes on a
   Monday for every year from 2025 to 2035, and matches 2025's actual dates
   (Aug 21 – Sep 1).
-- **No fair, Pride or carnival branding.** These are generic shapes only.
+- **No fair or carnival branding.** These are generic shapes only.
 - **The preview never fights the live season.** The CSS shows an accent when
   `<html data-season>` names it, *unless* that logo is pinned with a
   `preview-…` class. Checked live: with the site in winter, each of the nine
