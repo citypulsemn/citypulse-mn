@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getEvents } from "@/lib/events";
 import { getFeatured } from "@/lib/featured";
-import { getCollection, selectCollection } from "@/lib/collections";
+import { getCollection, selectCollection, seasonSpan } from "@/lib/collections";
 import { KIND_META, placeKindsForCollection } from "@/lib/places";
 import { EventDayCard } from "@/components/EventDayCard";
 import { FeaturedRow } from "@/components/FeaturedRow";
@@ -72,6 +72,7 @@ export default async function CollectionPage({
   // draft of this comment said it did; lib/list-view.ts records the same wrong
   // claim being caught on the homepage the same day.)
   const todayKey = chiDayKey(now);
+  const season = collection.season ? seasonSpan(collection.season, todayKey) : null;
   const plan = planListView(selected, todayKey, todayKey);
   // The ItemList describes what is ON THE PAGE. `selected` is larger: the
   // ongoing group is capped, so advertising all of it would list URLs with no
@@ -105,7 +106,9 @@ export default async function CollectionPage({
           <FeedSubscribe slug={collection.slug} source="collection" />
           <div className="dayhdr-count">
             {selected.length === 0
-              ? "Nothing here right now — check back soon."
+              ? season && !season.inSeason
+                ? `Back for the season on ${longDate(season.startKey)}.`
+                : "Nothing here right now — check back soon."
               : `${selected.length} event${selected.length > 1 ? "s" : ""}`}
           </div>
         </div>

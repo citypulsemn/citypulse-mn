@@ -5,6 +5,9 @@ import {
   collectionWindow,
   getCollection,
   COLLECTIONS,
+  matchesAnyWord,
+  seasonSpan,
+  visibleCollections,
   type CollectionSpec,
 } from "../collections";
 import type { EventRecord } from "../types";
@@ -313,5 +316,80 @@ describe("COLLECTIONS registry", () => {
     // URL (/this-weekend, with a 301 from the old path). It must stay out of
     // the registry, or two pages would compete for the same query.
     expect(getCollection("this-weekend")).toBeUndefined();
+  });
+});
+
+describe("seasonal collections (Dec 2026)", () => {
+  const HOLIDAY = getCollection("holiday-season")!.anyWords!;
+  const holiday = getCollection("holiday-season")!;
+  const halloween = getCollection("halloween")!;
+  const feedOf = (spec: CollectionSpec): FeedSpec => ({ kind: "collection", key: spec.slug, name: spec.title, slug: spec.slug });
+
+  it("matches whole words only — the Carolina trap from the first count", () => {
+    expect(matchesAnyWord("Minnesota Vikings vs. Carolina Panthers", HOLIDAY)).toBe(false);
+    expect(matchesAnyWord("Self-Care Saturday", HOLIDAY)).toBe(false);
+    expect(matchesAnyWord("A Christmas Carol", HOLIDAY)).toBe(true);
+    expect(matchesAnyWord("Photos with Krampus", HOLIDAY)).toBe(true);
+    expect(matchesAnyWord("Elf the Musical", HOLIDAY)).toBe(true);
+    // Punctuation folds to spaces, so phrases survive it.
+    expect(matchesAnyWord("Trunk-or-Treat at the Zoo", halloween.anyWords!)).toBe(true);
+    expect(matchesAnyWord("Noon Year's Eve", getCollection("new-years-eve")!.anyWords!)).toBe(true);
+    expect(matchesAnyWord("Red, White & Boom!", getCollection("fourth-of-july")!.anyWords!)).toBe(true);
+  });
+
+  it("seasonSpan: inside, on both edges, after (rolls to next year), before", () => {
+    const s = { from: "11-15", to: "12-31" };
+    expect(seasonSpan(s, "2026-12-01")).toEqual({ startKey: "2026-11-15", endKey: "2026-12-31", inSeason: true });
+    expect(seasonSpan(s, "2026-11-15").inSeason).toBe(true);
+    expect(seasonSpan(s, "2026-12-31").inSeason).toBe(true);
+    expect(seasonSpan(s, "2026-11-14")).toEqual({ startKey: "2026-11-15", endKey: "2026-12-31", inSeason: false });
+    expect(seasonSpan({ from: "10-01", to: "10-31" }, "2026-11-01")).toEqual({
+      startKey: "2027-10-01", endKey: "2027-10-31", inSeason: false,
+    });
+  });
+
+  it("visibleCollections: in-season ones lead, out-of-season ones are hidden, evergreen ones stay", () => {
+    const dec = visibleCollections("2026-12-01").map((c) => c.slug);
+    expect(dec[0]).toBe("holiday-season");
+    expect(dec).not.toContain("halloween");
+    expect(dec).toContain("live-music");
+    const nye = visibleCollections("2026-12-28").map((c) => c.slug);
+    expect(nye.slice(0, 2)).toEqual(["holiday-season", "new-years-eve"]);
+    const aug = visibleCollections("2026-08-10");
+    expect(aug.every((c) => !c.season)).toBe(true);
+    expect(aug.length).toBe(COLLECTIONS.filter((c) => !c.season).length);
+  });
+
+  it("selects from the season only, true spans in, title-only", () => {
+    const now = new Date("2026-12-01T15:00:00Z"); // 9 AM Chicago
+    const events = [
+      ev({ id: "in", title: "The Nutcracker", start: "2026-12-12T19:30" }),
+      ev({ id: "running", title: "A Christmas Carol", start: "2026-11-12T19:30", multiDayEnd: "2026-12-28" }),
+      ev({ id: "after", title: "Holiday Hangover Brunch", start: "2027-01-02T10:00" }),
+      ev({ id: "body", title: "Jazz Night", description: "a holiday treat", start: "2026-12-05T20:00" }),
+      ev({ id: "panthers", title: "Vikings vs. Carolina Panthers", category: "sports", start: "2026-12-06T12:00" }),
+    ];
+    expect(selectCollection(events, holiday, now).map((e) => e.id)).toEqual(["running", "in"]);
+    // The ICS feed answers the same question, and reaches the whole season
+    // even past its usual 30-day window.
+    const late = ev({ id: "dec31", title: "Holiday Lights Finale", start: "2026-12-31T18:00" });
+    expect(selectFeedEvents([...events, late], feedOf(holiday), new Date("2026-11-15T15:00:00Z")).map((e) => e.id))
+      .toEqual(["running", "in", "dec31"]);
+  });
+
+  it("out of season, the page lists only the NEXT season's events — honest emptiness otherwise", () => {
+    const aug = new Date("2026-08-10T15:00:00Z");
+    const sept = ev({ id: "sept", title: "Haunted Hayride", start: "2026-09-20T19:00" });
+    const oct = ev({ id: "oct", title: "Haunted Hayride", start: "2026-10-17T19:00" });
+    expect(selectCollection([sept, oct], halloween, aug).map((e) => e.id)).toEqual(["oct"]);
+    expect(selectCollection([sept], halloween, aug)).toEqual([]);
+  });
+
+  it("every seasonal spec is well formed: MM-DD, no year wrap, lowercase folded words", () => {
+    for (const c of COLLECTIONS.filter((c) => c.season)) {
+      expect(c.season!.from).toMatch(/^\d\d-\d\d$/);
+      expect(c.season!.from <= c.season!.to).toBe(true);
+      for (const w of c.anyWords!) expect(w).toMatch(/^[a-z0-9]+( [a-z0-9]+)*$/);
+    }
   });
 });

@@ -25,15 +25,15 @@ describe("for-partners copy drift (B4)", () => {
     // If one of these fails, a registry grew and FOR_PARTNERS.shapes is now
     // lying to a partner. Update the sentence, not the expectation.
     expect(Object.keys(CATEGORIES).length).toBe(7);
-    expect(COLLECTIONS.length).toBe(8);
+    expect(COLLECTIONS.length).toBe(14);
     expect(VENUE_PAGES.length).toBe(47);
     expect(NEIGHBORHOODS.length).toBe(16);
-    expect(allFeedSlugs().length).toBe(79);
+    expect(allFeedSlugs().length).toBe(85);
   });
 
   it("spells those same counts in the copy", () => {
     const s = FOR_PARTNERS.shapes.toLowerCase();
-    for (const word of ["seven categories", "eight collections", "forty-seven venues", "sixteen neighborhoods", "seventy-nine"]) {
+    for (const word of ["seven categories", "fourteen collections", "forty-seven venues", "sixteen neighborhoods", "eighty-five"]) {
       expect(s).toContain(word);
     }
   });

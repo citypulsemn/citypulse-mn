@@ -17,7 +17,18 @@ Roadmap 2.4. Collections are **curated, shareable views** — named filter combi
 
 ## The current set
 
-this-weekend · free-this-week · live-music · family-fun · date-night · arts-and-culture · festivals-and-markets · only-in-minnesota.
+free-this-week · live-music · family-fun · date-night · arts-and-culture · festivals-and-markets · food-truck-festivals · only-in-minnesota (this-weekend moved to its own URL).
+
+**Seasonal (Dec 2026):** holiday-season (Nov 15–Dec 31) · new-years-eve (Dec 26–31) · valentines (Feb 1–14) · st-patricks-day (Mar 1–17) · fourth-of-july (Jun 28–Jul 5) · halloween (Oct 1–31).
+
+## Seasonal collections
+
+Two optional fields on a spec:
+
+- `anyWords` — the event's **title** must contain ANY one of these, as a whole word or phrase. Whole words because "carol" caught the Carolina Panthers in the first count. Titles are folded (`foldTitle`): lowercase, punctuation becomes a space, so "Trunk-or-Treat" is `trunk or treat` and "New Year's" is `new year s` (the word `new year` covers it).
+- `season: { from: "MM-DD", to: "MM-DD" }` — inclusive, within one calendar year. The page and its feed draw from the season's **next** occurrence only, so in August the Halloween page lists October's haunts (or says "Back for the season on …"). The card appears on `/collections` and the homepage strip only while today is inside the season, ahead of the evergreen ones. The URL, sitemap entry and feed stay up all year.
+
+To tune a season, edit its word list or dates in `lib/collections.ts`. The word lists are plain strings, safe to edit.
 
 ## Adding or editing a collection
 

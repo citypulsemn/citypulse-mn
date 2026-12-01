@@ -1,6 +1,7 @@
 import { matchesQuery, type QueryScope } from "./search";
 import { matchesPrice, matchesArea } from "./filters";
 import { chiWallClock, chiDayKey } from "./clock";
+import { foldTitle } from "./canonicalize";
 import { weekendDays } from "./weekend";
 import { dayOf, spanEnd, spansDay, spansWindow } from "./multiday";
 import type { EventRecord, CategoryKey, PriceTier } from "./types";
@@ -33,7 +34,31 @@ export interface CollectionSpec {
    *  jazz fest whose description merely says "food trucks on site". */
   queryScope?: QueryScope;
   window?: CollectionWindow;
+  /** Seasonal collections (Dec 2026). ANY one of these whole words or phrases in
+   *  the TITLE admits an event. Whole words because "carol" must not catch the
+   *  Carolina Panthers (it did, in the first count). Matched on foldTitle, so
+   *  write them lowercase with punctuation as spaces: "st patrick s",
+   *  "trick or treat". */
+  anyWords?: string[];
+  /** Seasonal collections: the days the season covers, "MM-DD" inclusive, within
+   *  one calendar year (no wrap past Dec 31). Events are drawn from the season's
+   *  next occurrence only, and the card shows on the index and homepage only
+   *  while today is inside it. The page itself stays up year-round. */
+  season?: { from: string; to: string };
 }
+
+/** Seasonal word lists. Plain lowercase words — Taren edits these freely. */
+const HOLIDAY_WORDS = [
+  "christmas", "xmas", "christmastide", "holiday", "holidays", "santa", "nutcracker",
+  "krampus", "hanukkah", "chanukah", "kwanzaa", "yule", "yuletide", "carol", "carols",
+  "caroling", "grinch", "scrooge", "gingerbread", "jingle", "mistletoe", "reindeer",
+  "wreath", "elf", "tree lighting", "st nick", "st nikolaus", "st nicholas",
+];
+const HALLOWEEN_WORDS = [
+  "halloween", "haunted", "haunt", "spooky", "boo", "ghost", "ghosts", "ghoul",
+  "zombie", "zombies", "pumpkin", "pumpkins", "jack o lantern", "trick or treat",
+  "trunk or treat", "costume", "fright", "frightmare", "witch", "witches", "vampire",
+];
 
 export const COLLECTIONS: CollectionSpec[] = [
   {
@@ -100,7 +125,85 @@ export const COLLECTIONS: CollectionSpec[] = [
     categories: ["weird"],
     window: "month",
   },
+  // ── Seasonal (Dec 2026). Each shows on the index and homepage only in season.
+  // Taglines are placeholders in the house voice; Taren's wording wins.
+  {
+    slug: "holiday-season",
+    title: "Holiday Season",
+    seoTitle: "Twin Cities Holiday Events — Christmas, Hanukkah & More",
+    tagline: "Nutcrackers, Krampus nights, Santa at the zoo, carols, and the Christmas market — every holiday event on the calendar in one place.",
+    anyWords: HOLIDAY_WORDS,
+    season: { from: "11-15", to: "12-31" },
+  },
+  {
+    slug: "new-years-eve",
+    title: "New Year's Eve",
+    seoTitle: "New Year's Eve in the Twin Cities",
+    tagline: "Countdowns, late shows, and the noon-year parties for kids who won't make midnight.",
+    anyWords: ["new year", "new years", "nye", "noon year", "noon years", "countdown", "ball drop"],
+    season: { from: "12-26", to: "12-31" },
+  },
+  {
+    slug: "valentines",
+    title: "Valentine's Day",
+    seoTitle: "Valentine's Day Events in the Twin Cities",
+    tagline: "Dinners, shows, and a few Galentine's and anti-Valentine's nights for good measure.",
+    anyWords: ["valentine", "valentines", "galentine", "galentines", "cupid", "sweetheart", "sweethearts"],
+    season: { from: "02-01", to: "02-14" },
+  },
+  {
+    slug: "st-patricks-day",
+    title: "St. Patrick's Day",
+    seoTitle: "St. Patrick's Day in the Twin Cities — Parades, Pubs & Music",
+    tagline: "The St. Paul parade, the pub crawls, and the fiddles that come out every March.",
+    anyWords: ["st patrick", "st patricks", "saint patrick", "st paddy", "st paddys", "shamrock", "irish", "celtic", "leprechaun"],
+    season: { from: "03-01", to: "03-17" },
+  },
+  {
+    slug: "fourth-of-july",
+    title: "Fourth of July",
+    seoTitle: "Fourth of July Fireworks & Events in the Twin Cities",
+    tagline: "Fireworks over the river, small-town parades, and Red, White & Boom.",
+    anyWords: ["fireworks", "fourth of july", "4th of july", "independence day", "july 4th", "july 4", "red white boom", "red white and boom"],
+    season: { from: "06-28", to: "07-05" },
+  },
+  {
+    slug: "halloween",
+    title: "Halloween",
+    seoTitle: "Halloween Events in the Twin Cities — Haunts, Trick-or-Treats & More",
+    tagline: "Haunted houses, pumpkin patches, trunk-or-treats, and costume parties all October.",
+    anyWords: HALLOWEEN_WORDS,
+    season: { from: "10-01", to: "10-31" },
+  },
 ];
+
+/** Whole word or phrase match on the folded title. */
+export function matchesAnyWord(title: string, words: string[]): boolean {
+  const hay = ` ${foldTitle(title)} `;
+  return words.some((w) => hay.includes(` ${w} `));
+}
+
+export interface SeasonSpan {
+  startKey: string;
+  endKey: string;
+  inSeason: boolean;
+}
+
+/** This season's dates if it hasn't ended yet this year, otherwise next year's. */
+export function seasonSpan(season: { from: string; to: string }, todayKey: string): SeasonSpan {
+  let y = Number(todayKey.slice(0, 4));
+  if (todayKey > `${y}-${season.to}`) y += 1;
+  const startKey = `${y}-${season.from}`;
+  const endKey = `${y}-${season.to}`;
+  return { startKey, endKey, inSeason: startKey <= todayKey && todayKey <= endKey };
+}
+
+/** Collections to show on the index and homepage today: every evergreen one,
+ *  plus seasonal ones in season, which go first while they last. */
+export function visibleCollections(todayKey: string): CollectionSpec[] {
+  const inSeason = COLLECTIONS.filter((c) => c.season && seasonSpan(c.season, todayKey).inSeason);
+  return [...inSeason, ...COLLECTIONS.filter((c) => !c.season)];
+}
 
 export function getCollection(slug: string): CollectionSpec | undefined {
   return COLLECTIONS.find((c) => c.slug === slug);
@@ -141,6 +244,9 @@ export function selectCollection(
   now: Date,
 ): EventRecord[] {
   const w = collectionWindow(spec.window ?? "all", now);
+  // A seasonal collection draws from its season's next occurrence, not a rolling
+  // window: in August the Halloween page lists October's haunts, not September's.
+  const season = spec.season ? seasonSpan(spec.season, chiDayKey(now)) : null;
   const cats = spec.categories ? new Set(spec.categories) : null;
   const prices = new Set(spec.prices ?? []);
   const areas = new Set(spec.areas ?? []);
@@ -177,13 +283,16 @@ export function selectCollection(
       (e.allDay ? dayOf(e.start) >= fromKey : e.start >= w.fromWall),
     )
     .filter((e) =>
-      w.days
-        ? [...w.days].some((d) => spansDay(e, d))
-        : spansWindow(e, fromKey, w.endKey),
+      season
+        ? spansWindow(e, fromKey > season.startKey ? fromKey : season.startKey, season.endKey)
+        : w.days
+          ? [...w.days].some((d) => spansDay(e, d))
+          : spansWindow(e, fromKey, w.endKey),
     )
     .filter((e) => (cats ? cats.has(e.category) : true))
     .filter((e) => matchesPrice(e, prices))
     .filter((e) => matchesArea(e, areas))
     .filter((e) => (spec.query ? matchesQuery(e, spec.query, spec.queryScope ?? "all") : true))
+    .filter((e) => (spec.anyWords ? matchesAnyWord(e.title, spec.anyWords) : true))
     .sort((a, b) => a.start.localeCompare(b.start));
 }

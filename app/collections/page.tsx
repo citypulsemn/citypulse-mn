@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getEvents } from "@/lib/events";
-import { COLLECTIONS, selectCollection } from "@/lib/collections";
+import { visibleCollections, selectCollection } from "@/lib/collections";
+import { chiDayKey } from "@/lib/clock";
 import { getTrendingEvents } from "@/lib/trending";
 import { TopBar } from "@/components/TopBar";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -27,7 +28,7 @@ export const metadata: Metadata = {
 export default async function CollectionsIndex() {
   const events = await getEvents();
   const now = new Date();
-  const cards = COLLECTIONS.map((c) => ({
+  const cards = visibleCollections(chiDayKey(now)).map((c) => ({
     ...c,
     count: selectCollection(events, c, now).length,
   }));

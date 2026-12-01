@@ -1,5 +1,5 @@
 import { CATEGORIES, CATEGORY_KEYS } from "./categories";
-import { COLLECTIONS, getCollection, type CollectionSpec } from "./collections";
+import { COLLECTIONS, getCollection, matchesAnyWord, seasonSpan, type CollectionSpec } from "./collections";
 import { matchesQuery } from "./search";
 import { matchesPrice, matchesArea } from "./filters";
 import { venuePageBySlug, matchVenueSlug, VENUE_PAGES } from "./venue-pages";
@@ -100,6 +100,7 @@ function matchesCollection(ev: EventRecord, spec: CollectionSpec): boolean {
   // feed was admitting events the page deliberately excluded. Same spec, two
   // answers — the span half of that was S4; this was the rest of it.
   if (spec.query && !matchesQuery(ev, spec.query, spec.queryScope ?? "all")) return false;
+  if (spec.anyWords && !matchesAnyWord(ev.title, spec.anyWords)) return false;
   return true;
 }
 
@@ -120,7 +121,15 @@ export function selectFeedEvents(events: EventRecord[], feed: FeedSpec, now: Dat
         break;
       case "collection": {
         const spec = getCollection(feed.key);
-        picked = spec ? windowed.filter((e) => matchesCollection(e, spec)) : [];
+        // A seasonal feed covers the whole season (it can sit past 30 days out:
+        // on Nov 15 the Dec 31 shows are 46 days away), and nothing outside it.
+        const season = spec?.season ? seasonSpan(spec.season, startKey) : null;
+        const pool = season
+          ? published.filter((e) =>
+              spansWindow(e, startKey > season.startKey ? startKey : season.startKey, season.endKey),
+            )
+          : windowed;
+        picked = spec ? pool.filter((e) => matchesCollection(e, spec)) : [];
         break;
       }
       case "venue":
