@@ -8,6 +8,8 @@ Any read or write that isn't core to serving events — stats, trending, digest 
 ## 2. DB-backed pages never prerender at build
 On-demand ISR is the default; `generateStaticParams` needs a positive reason. **Origin:** the 5.5 Vercel build stampede — 16 parallel build-time prerenders exhausted the Supabase connection pool; 60s timeouts × 3 retries killed the build. Index pages doing ONE query at build (homepage, /ongoing) are the allowed pattern; per-slug fleets are not.
 
+**If a build fails with "took more than 60 seconds" on an index page, click Redeploy.** 30 Nov 2026, 1528ff9: /collections/trending timed out 3 times and /neighborhoods once, so the deploy failed and the previous one stayed live. Measured right after, the queries took 0.3s (trending) and 0.15s (all published events), so it was one stuck database connection, not a slow page. Redeploy built cleanly. We deliberately didn't add a build-time query timeout: it would let trending prerender "nothing has broken out yet" for up to 30 minutes, which is untrue. Building those pages on every visit instead is the August CPU/egress shape. If it fails twice in a row, it's no longer a one-off: look at the Supabase pooler and `lib/db.ts` (one connection per process, no query timeout).
+
 ## 3. Know your environment's blind spots
 
 > **Scope note (July 2026):** written for the ephemeral chat container. Work now happens on a local machine with a database, live-site egress, and a modern browser, so most of this dissolves — see `docs/HANDOFF.md`. The habit it taught (write DB paths defensively, name production-only failure modes in deploy guides) is worth keeping.
