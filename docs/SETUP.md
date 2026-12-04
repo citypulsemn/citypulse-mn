@@ -25,9 +25,9 @@ At **account.mapbox.com → Tokens → Create a token**:
 1. A **public** token for the browser → `NEXT_PUBLIC_MAPBOX_TOKEN`. Add Allowed URLs: `http://localhost:3000` and (later) your domain.
 2. A second token for **server geocoding** → `MAPBOX_GEOCODING_TOKEN` (optional; falls back to the public one).
 
-## 3. Anthropic key (2 min)
+## 3. Anthropic key: not needed
 
-**console.anthropic.com → API Keys** → create one → `ANTHROPIC_API_KEY`.
+No Anthropic API key is used any more (4 Dec 2026): research, verify, the inbox and reels are answered by scheduled tasks on the Claude subscription. See docs/deploy-history/DEPLOY-NO-PAID-API-STEP3.md.
 
 ## 4. Wire it locally (3 min)
 
@@ -41,7 +41,6 @@ Fill in:
 DATABASE_URL=postgres://…            # pooled
 NEXT_PUBLIC_MAPBOX_TOKEN=pk.…
 MAPBOX_GEOCODING_TOKEN=pk.…          # or reuse the public one
-ANTHROPIC_API_KEY=sk-ant-…
 ```
 
 ## 5. First pipeline run (5 min)
@@ -71,7 +70,7 @@ call — see `lib/api-events.ts` for why that mattered.
 ## 7. Automate the weekly run (5 min)
 
 1. Push the repo to GitHub.
-2. **Settings → Secrets and variables → Actions** → add `DATABASE_URL`, `ANTHROPIC_API_KEY`, `MAPBOX_GEOCODING_TOKEN`.
+2. **Settings → Secrets and variables → Actions** → add `DATABASE_URL`, `MAPBOX_GEOCODING_TOKEN`.
 3. The workflow [`.github/workflows/weekly-research.yml`](../.github/workflows/weekly-research.yml) now runs every Monday. Trigger it once manually from the **Actions** tab to confirm.
 
 ## 8. Deploy the website to Vercel (5 min)
@@ -121,7 +120,7 @@ npm run build     # type-check + compile the site
 | Symptom | Cause | Fix |
 |---|---|---|
 | Site shows the 30 sample events | `DATABASE_URL` unset, or no `published` rows | Set the env var; confirm the pipeline ran (events auto-publish); restart dev |
-| `npm run pipeline` errors immediately | Missing `DATABASE_URL` or `ANTHROPIC_API_KEY` | Fill `.env.local` |
+| `npm run pipeline` errors immediately | Missing `DATABASE_URL`, or no `--emit-queue` / `--from` flag | Fill `.env.local`; see PIPELINE.md |
 | Events found but none written | All rows failed geocoding | Check addresses; geocoder skips unmappable rows |
 | Same event appears twice | Shouldn't happen — dedup is on `event_key` | If titles/venues differ wildly between runs, tighten the source/prompt |
 | Map blank / 403 | Mapbox URL restriction | Add the current origin to the token's Allowed URLs |

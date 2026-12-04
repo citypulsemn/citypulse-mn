@@ -1,8 +1,13 @@
 /**
  * Research the places we are missing, one kind at a time.
  *
- *   npx tsx --env-file-if-exists=.env.local scripts/research-places.ts disc-golf
- *   … scripts/research-places.ts rink --out=drafts/rink.ts
+ *   npx tsx scripts/research-places.ts disc-golf --emit=prompt.md
+ *       writes the question; a Claude session (a subagent with web search) answers
+ *       it into answer.md
+ *   npx tsx scripts/research-places.ts disc-golf --answer=answer.md [--out=drafts/disc-golf.ts]
+ *       reads the answer and writes the draft block
+ *
+ * NO API CALL (4 Dec 2026): the question used to be a paid call from this script.
  *
  * Hands the agent the coverage box, the cities with none on file, and everything
  * we already have, then asks for what is MISSING — each entry carrying a source
@@ -17,11 +22,9 @@
  * Anything the agent returns without a source URL is dropped here rather than
  * passed along, so the honesty contract survives even a sloppy answer.
  */
-import { writeFileSync } from "node:fs";
-import Anthropic from "@anthropic-ai/sdk";
+import { readFileSync, writeFileSync } from "node:fs";
 import { PLACES, KIND_META, METRO_BOX, inMetroBox, type PlaceKind } from "../lib/places";
 import { buildPlacesResearchPrompt } from "../lib/agents/prompts";
-import { recordRunSpend } from "../lib/model-spend";
 
 const MAJOR_BOX_CITIES = [
   "Minneapolis", "St. Paul", "Bloomington", "Brooklyn Park", "Plymouth", "Woodbury",
@@ -133,7 +136,13 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  if (!process.env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY is required");
+  const emitArg = process.argv.find((a) => a.startsWith("--emit="));
+  const answerArg = process.argv.find((a) => a.startsWith("--answer="));
+  if (!emitArg === !answerArg) {
+    console.error("pass exactly one of --emit=FILE or --answer=FILE. This script no longer calls the API.");
+    process.exitCode = 2;
+    return;
+  }
 
   const have = PLACES.filter((p) => p.kind === kind);
   const inBox = have.filter(inMetroBox);
@@ -145,29 +154,18 @@ async function main() {
       `${gapCities.length} major cities with none`,
   );
 
-  const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-  const stream = anthropic.messages.stream({
-    model: "claude-sonnet-4-6",
-    max_tokens: 8000,
-    tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 14 }] as unknown as Anthropic.Tool[],
-    messages: [
-      {
-        role: "user",
-        content: buildPlacesResearchPrompt(
-          KIND_META[kind].plural,
-          gapCities,
-          have.map((p) => `${p.name} (${p.city})`),
-          METRO_BOX,
-        ),
-      },
-    ],
-  });
-
-  const res = await stream.finalMessage();
-  const text = res.content
-    .filter((b): b is Anthropic.TextBlock => b.type === "text")
-    .map((b) => b.text)
-    .join("\n");
+  if (emitArg) {
+    const prompt = buildPlacesResearchPrompt(
+      KIND_META[kind].plural,
+      gapCities,
+      have.map((p) => `${p.name} (${p.city})`),
+      METRO_BOX,
+    );
+    writeFileSync(emitArg.slice(7), prompt + "\n");
+    console.log(`[research-places] question written: ${emitArg.slice(7)}. Answer it with web search, then run --answer=FILE.`);
+    return;
+  }
+  const text = readFileSync(answerArg!.slice(9), "utf8");
 
   const drafts = parseDrafts(text);
   // Drop anything that duplicates a name we already carry — the agent is told
@@ -204,10 +202,7 @@ async function main() {
   console.log(`[research-places] nothing was added to the registry — that is a human's call.`);
 }
 
-main()
-  .catch((err) => {
-    console.error("[research-places] fatal:", err);
-    process.exitCode = 1;
-  })
-  // Recorded whether the run finished or died: the calls were already paid for.
-  .finally(() => recordRunSpend("research-places"));
+main().catch((err) => {
+  console.error("[research-places] fatal:", err);
+  process.exitCode = 1;
+});

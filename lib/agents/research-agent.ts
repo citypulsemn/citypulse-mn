@@ -1,36 +1,16 @@
-import Anthropic from "@anthropic-ai/sdk";
 import type { CategoryKey } from "../types";
 import { CATEGORY_KEYS } from "../categories";
-import { buildResearchPrompt, buildVenueSweepPrompt, buildVerifyPrompt } from "./prompts";
-import { parseVerdicts, type VerifiableEvent, type VerificationVerdict } from "../verify";
-import type { Venue } from "../venues";
-import { logUsage } from "../api-usage";
-import {
-  buildRestorePrompt,
-  parseRestoreResults,
-  type RestoreItem,
-  type RestoreResult,
-} from "../restore-check";
 
 /**
- * A category research subagent. Runs Claude (Sonnet) with the web_search tool
- * to find real events, then returns structured rows. Sonnet is used per the
- * "Opus plans, Sonnet executes" split — the orchestrator (the Trigger.dev task)
- * fans out one of these per category.
+ * What a research answer looks like, and how it is read.
+ *
+ * NO API CALL (4 Dec 2026). This module used to hold the four paid calls:
+ * researchCategory, researchVenueShard, verifyEventsBatch and findCorrectDates, each
+ * Sonnet with web search. They are gone. The same prompts (lib/agents/prompts.ts,
+ * lib/restore-check.ts) are now answered by subagents of the scheduled tasks on the
+ * Claude subscription, and the scripts read those answers with the parsers that
+ * remain. lib/__tests__/no-paid-api.test.ts keeps it that way.
  */
-
-const anthropic = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY,
-  // Web-search runs are long; give them room and retry transient drops.
-  timeout: 600_000, // 10 minutes
-  maxRetries: 3,
-});
-
-/**
- * The model every agent call uses. One constant, not four literals: the Sep 2026
- * cost audit had to grep eight files to answer "what are we running on".
- */
-const MODEL = "claude-sonnet-4-6";
 
 /** Raw event as returned by the agent, before geocoding/normalization. */
 export interface AgentEvent {
@@ -48,39 +28,6 @@ export interface AgentEvent {
   image?: string;
   /** True if the agent found this previously-listed event is now cancelled. */
   cancelled?: boolean;
-}
-
-export async function researchCategory(
-  category: CategoryKey,
-  startDate: string,
-  endDate: string,
-  maxSearchUses = 8,
-): Promise<AgentEvent[]> {
-  // Stream the request. Web-search requests run long, and a single non-streaming
-  // call can have its connection cut mid-response ("Premature close"). Streaming
-  // reads the response incrementally and is Anthropic's recommended pattern here.
-  const stream = anthropic.messages.stream({
-    model: MODEL,
-    max_tokens: 8000,
-    // Web search is a server tool; the SDK's tool union is version-specific,
-    // so we type the array loosely.
-    tools: [
-      { type: "web_search_20250305", name: "web_search", max_uses: maxSearchUses },
-    ] as unknown as Anthropic.Tool[],
-    messages: [
-      { role: "user", content: buildResearchPrompt(category, startDate, endDate) },
-    ],
-  });
-
-  const res = await stream.finalMessage();
-  logUsage(`research:${category}`, MODEL, res.usage);
-
-  const text = res.content
-    .filter((b): b is Anthropic.TextBlock => b.type === "text")
-    .map((b) => b.text)
-    .join("\n");
-
-  return parseAgentEvents(text, category);
 }
 
 /** Extract the JSON array from the model's reply and coerce to AgentEvent[]. */
@@ -117,105 +64,4 @@ export function parseAgentEvents(text: string, category: CategoryKey): AgentEven
     });
   }
   return out;
-}
-
-/**
- * Venue sweep subagent (roadmap 4.2). Walks a SHORT list of named venue
- * calendars rather than searching the metro generically — the only way to get
- * real coverage of a fragmented category like music, where every club has its
- * own calendar and nothing aggregates them.
- */
-export async function researchVenueShard(
-  category: CategoryKey,
-  venues: Venue[],
-  startDate: string,
-  endDate: string,
-  maxSearchUses = 10,
-): Promise<AgentEvent[]> {
-  if (venues.length === 0) return [];
-
-  const stream = anthropic.messages.stream({
-    model: MODEL,
-    max_tokens: 8000,
-    tools: [
-      { type: "web_search_20250305", name: "web_search", max_uses: maxSearchUses },
-    ] as unknown as Anthropic.Tool[],
-    messages: [
-      {
-        role: "user",
-        content: buildVenueSweepPrompt(category, venues, startDate, endDate),
-      },
-    ],
-  });
-
-  const res = await stream.finalMessage();
-  logUsage(`venue-sweep:${category}`, MODEL, res.usage);
-  const text = res.content
-    .filter((b): b is Anthropic.TextBlock => b.type === "text")
-    .map((b) => b.text)
-    .join("\n");
-
-  return parseAgentEvents(text, category);
-}
-
-/**
- * Verify a batch of near-term events against their sources (roadmap 4.5).
- * Returns verdicts; the caller applies the policy in lib/verify.ts.
- */
-export async function verifyEventsBatch(
-  events: VerifiableEvent[],
-  maxSearchUses = 12,
-): Promise<VerificationVerdict[]> {
-  if (events.length === 0) return [];
-
-  const stream = anthropic.messages.stream({
-    model: MODEL,
-    max_tokens: 4000,
-    tools: [
-      { type: "web_search_20250305", name: "web_search", max_uses: maxSearchUses },
-    ] as unknown as Anthropic.Tool[],
-    messages: [{ role: "user", content: buildVerifyPrompt(events) }],
-  });
-
-  const res = await stream.finalMessage();
-  logUsage(`verify:${events.length}ev`, MODEL, res.usage);
-  const text = res.content
-    .filter((b): b is Anthropic.TextBlock => b.type === "text")
-    .map((b) => b.text)
-    .join("\n");
-
-  return parseVerdicts(text, new Set(events.map((e) => e.id)));
-}
-
-/**
- * Find the real date for listings we had to draft (Sep 2026). A separate pass
- * from verification because it answers a different question — not "is this
- * right" but "what is it actually" — and because a wrong answer here WRITES to
- * a live row. See lib/restore-check.ts for why the date and the time are
- * reported separately.
- */
-export async function findCorrectDates(
-  items: RestoreItem[],
-  maxSearchUses = 12,
-): Promise<RestoreResult[]> {
-  if (items.length === 0) return [];
-
-  const stream = anthropic.messages.stream({
-    model: MODEL,
-    max_tokens: 4000,
-    tools: [
-      { type: "web_search_20250305", name: "web_search", max_uses: maxSearchUses },
-    ] as unknown as Anthropic.Tool[],
-    messages: [{ role: "user", content: buildRestorePrompt(items) }],
-  });
-
-  const res = await stream.finalMessage();
-  logUsage(`restore:${items.length}`, MODEL, res.usage);
-
-  const text = res.content
-    .filter((b): b is Anthropic.TextBlock => b.type === "text")
-    .map((b) => b.text)
-    .join("\n");
-
-  return parseRestoreResults(text, new Set(items.map((i) => i.id)));
 }

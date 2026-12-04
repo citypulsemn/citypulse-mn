@@ -1,30 +1,22 @@
 /**
  * City Pulse MN — weekly research pipeline (the orchestrator).
  *
- * Run locally:   npm run pipeline
- * Run in CI:     .github/workflows/weekly-research.yml (cron, weekly)
+ *   npm run pipeline -- --emit-queue=<dir>/queue.json     write the research tasks (no model)
+ *   ... subagents answer each task in <dir>/<id>.md ...
+ *   npm run pipeline -- --from=<dir> --dry-run            read only
+ *   npm run pipeline -- --from=<dir>                      apply
  *
- * Flow: for each horizon band (near/mid/far) due this week, fan out one research
- * subagent per category → geocode + normalize → idempotent UPSERT as drafts →
- * archive past events. Re-running never duplicates (dedup on event_key); the
- * sliding bands re-research and enrich events as their date approaches.
+ * Flow: for each horizon band (near/mid/far) due this week, one research task per
+ * category plus venue sweeps on the near band → geocode + normalize → idempotent
+ * UPSERT as drafts → archive past events. Re-running never duplicates (dedup on
+ * event_key); the sliding bands re-research and enrich events as their date approaches.
  *
- * Needs env: DATABASE_URL, ANTHROPIC_API_KEY, and a Mapbox token
- * (MAPBOX_GEOCODING_TOKEN or NEXT_PUBLIC_MAPBOX_TOKEN).
- *
- * ── THE FREE PATH (Nov 2026) ───────────────────────────────────────────────
- * The research can be done in a scheduled session instead of bought:
- *
- *   npm run pipeline -- --emit-queue=<dir>/queue.json     (one write, no model)
- *   ... session answers each task in <dir>/<id>.md ...
- *   npm run pipeline -- --from=<dir> --dry-run            (reads only)
- *   npm run pipeline -- --from=<dir>                      (applies)
- *
- * The scheduled paid run then stands down if a full pass already landed:
- *
- *   npm run pipeline -- --skip-if-researched-recently=24
- *
- * See docs/PIPELINE.md and lib/research-queue.ts.
+ * NO API CALL (4 Dec 2026). The research is done by the citypulse-sunday-research
+ * scheduled task on the Claude subscription. Until then a paid run lived here too,
+ * and GitHub ran it whenever Sunday's local pass came in short. Needs env:
+ * DATABASE_URL and a Mapbox token (MAPBOX_GEOCODING_TOKEN or NEXT_PUBLIC_MAPBOX_TOKEN).
+ * See docs/PIPELINE.md, lib/research-queue.ts and
+ * docs/deploy-history/DEPLOY-NO-PAID-API-STEP3.md.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -32,21 +24,17 @@ import { flagProblem } from "../lib/cli-flags";
 import {
   buildResearchQueue,
   replyIsReadable,
-  researchStandDownFor,
   type ResearchTask,
 } from "../lib/research-queue";
-import { recentResearchPasses } from "../lib/upsert";
 import { CATEGORY_KEYS } from "../lib/categories";
 import { runUsageTotals } from "../lib/api-usage";
-import { researchCategory, researchVenueShard, parseAgentEvents } from "../lib/agents/research-agent";
+import { parseAgentEvents } from "../lib/agents/research-agent";
 import type { AgentEvent } from "../lib/agents/research-agent";
 import { classifyEvent } from "../lib/classify";
-import { venuesFor, shardVenues, isVenueAnchored } from "../lib/venues";
 import { normalizeAgentTime, isImprobableStart } from "../lib/time-integrity";
 import { isPlaceholderTitle } from "../lib/contradictions";
 import { assessCoverage, formatCoverageAlerts } from "../lib/coverage";
 import type { CoverageInput } from "../lib/coverage";
-import { VENUES_PER_SHARD, VENUE_SWEEP_SEARCHES } from "../lib/pipeline-config";
 import { roomPin, knownRoomAddress } from "../lib/room-pin";
 import { geocode } from "../lib/geocode";
 import { roomKey } from "../lib/contradictions";
@@ -109,48 +97,32 @@ async function main() {
     process.argv,
     process.env,
     "pipeline",
-    ["from", "emit-queue", "skip-if-researched-recently"],
+    ["from", "emit-queue"],
     ["dry-run"],
   );
   if (problem) {
-    console.error(`[pipeline] ✗ ${problem}\n           Refusing to run, because otherwise this would have been a full paid run.`);
+    console.error(`[pipeline] ✗ ${problem}\n           Refusing to run, because the flags were not read as typed.`);
     process.exit(2);
   }
   const emitQueue = arg("emit-queue") ?? null;
   const fromDir = arg("from") ?? null;
   const dryRun = process.argv.includes("--dry-run");
-  const skipHoursArg = arg("skip-if-researched-recently");
   if (emitQueue && fromDir) {
     console.error("[pipeline] ✗ --emit-queue and --from do different jobs; pass one at a time.");
     process.exit(2);
   }
   if (dryRun && !fromDir) {
-    console.error("[pipeline] ✗ --dry-run only works with --from. The paid run has no dry run, so this would have spent money.");
+    console.error("[pipeline] ✗ --dry-run only works with --from. There is nothing else to dry-run.");
+    process.exit(2);
+  }
+  if (!emitQueue && !fromDir) {
+    console.error(
+      "[pipeline] ✗ pass --emit-queue=FILE or --from=DIR. Research no longer calls the API (4 Dec 2026): " +
+        "the Sunday scheduled task runs it, with subagents doing the research.",
+    );
     process.exit(2);
   }
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required");
-
-  // ── the gate ─────────────────────────────────────────────────────────────
-  // Before the API key check, so a standing-down run never needs the key. It exits
-  // without a pipeline_runs row: the local pass wrote one, and a second row of
-  // zeros would poison the ops digest's baseline.
-  if (skipHoursArg !== undefined && !emitQueue && !fromDir) {
-    const hours = Math.max(1, Number(skipHoursArg) || 24);
-    const { pass, tooSmall } = researchStandDownFor(await recentResearchPasses(hours));
-    for (const p of tooSmall) {
-      console.warn(
-        `[pipeline] ignoring the pass at ${p.at} — ${p.tasks_done}/${p.tasks_total} tasks, ${p.upserted} listing(s), under the floor.`,
-      );
-    }
-    if (pass) {
-      console.log(
-        `[pipeline] a full pass completed ${pass.at} (${pass.tasks_done}/${pass.tasks_total} tasks, ` +
-          `${pass.upserted} listings) — inside the ${hours}h window, standing down and spending nothing.`,
-      );
-      return void (await sql?.end({ timeout: 5 }));
-    }
-    console.log(`[pipeline] no full pass recorded in the last ${hours}h — proceeding.`);
-  }
 
   // ── stage 1, free: hand the queue to a session ───────────────────────────
   if (emitQueue) {
@@ -166,13 +138,12 @@ async function main() {
   }
 
   // A new room needs a geocoder, and a run without a working one drops its listings.
-  // Refusing costs one paid fallback; dropping them would look like a quiet week. A
+  // Refusing costs a week of research; dropping them would look like a quiet week. A
   // real lookup, because a mistyped or revoked token is present and still fails.
   if (fromDir && !dryRun && !(await geocode("First Avenue", "Minneapolis"))) {
     console.error("[pipeline] ✗ the Mapbox token is missing or not working, so listings in new rooms would be dropped. Refusing to apply.");
     process.exit(1);
   }
-  if (!fromDir && !process.env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY is required");
 
   const answers = fromDir ? readAnswers(fromDir) : null;
   if (answers) {
@@ -222,50 +193,6 @@ async function main() {
     for (const category of CATEGORY_KEYS) {
       console.log(`[pipeline] ${win.label}/${category}…`);
       let found: AgentEvent[] = answers?.byBand.get(`${win.label}/${category}`) ?? [];
-      if (!answers) try {
-        found = await researchCategory(category, win.startDate, win.endDate, win.maxSearchUses);
-      } catch (err) {
-        console.error(`[pipeline] ${win.label}/${category} agent failed:`, err);
-        // Don't `continue` — a venue sweep below may still succeed for this category.
-      }
-
-      // ROADMAP 4.2 — venue-anchored sweeps. A single generic agent with a small
-      // search budget cannot cover a fragmented category like music (every club
-      // has its own calendar and nothing aggregates them), which is why the Live
-      // Music collection had no First Ave / Palace / Turf Club shows at all. For
-      // these categories we ALSO walk the venue registry in small shards, so
-      // coverage follows the venue list rather than whatever a generic search
-      // happens to surface. Dedup on event_key makes the overlap harmless.
-      if (!answers && isVenueAnchored(category) && win.label === "near") {
-        const shards = shardVenues(venuesFor(category), VENUES_PER_SHARD);
-        console.log(
-          `[pipeline] ${win.label}/${category}: ${shards.length} venue sweeps in parallel`,
-        );
-        // Shards run in PARALLEL: serially they added ~30+ minutes of wall
-        // clock, which pushed the Jul 14 run past the workflow's timeout and
-        // GitHub killed it mid-flight (ok=false, error null, nothing upserted).
-        // allSettled keeps one shard's failure from sinking the others.
-        const results = await Promise.allSettled(
-          shards.map((shard) =>
-            researchVenueShard(category, shard, win.startDate, win.endDate, VENUE_SWEEP_SEARCHES),
-          ),
-        );
-        results.forEach((res, i) => {
-          const names = shards[i].map((v) => v.name).join(", ");
-          if (res.status === "fulfilled") {
-            console.log(
-              `[pipeline]   sweep ${i + 1}/${shards.length} (${names}): ${res.value.length} event(s)`,
-            );
-            found = found.concat(res.value);
-            venueSwept += res.value.length;
-          } else {
-            console.error(
-              `[pipeline]   sweep ${i + 1}/${shards.length} (${names}) failed:`,
-              res.reason,
-            );
-          }
-        });
-      }
 
       if (found.length === 0) continue;
 
@@ -521,13 +448,12 @@ async function main() {
     `;
   }
 
-  // The marker the scheduled run's gate reads, written after the work. Counts what
-  // landed, never what was queued. If it cannot be written the paid run goes ahead,
-  // which is the safe direction.
+  // The research_pass marker: what landed, never what was queued. The ops digest and
+  // the Sunday task report read it.
   if (fromDir && !dryRun && answers && sql) {
     const patch = { how: "file", upserted: totalUpserted, noGeocode, tasksDone: answers.done, tasksTotal: answers.queue.tasks.length };
     await sql`insert into admin_audit (action, patch) values ('research_pass', ${sql.json(patch)})`.catch((err) =>
-      console.warn(`[pipeline] could not record the pass, so the paid run will not stand down: ${String(err)}`),
+      console.warn(`[pipeline] could not record the research pass: ${String(err)}`),
     );
   }
   } catch (err) {

@@ -12,10 +12,7 @@ A weekly cron (Mondays 06:00 UTC) checks out the repo, installs deps, and runs `
 - Zero extra services and **no added runtime dependencies** — it just runs the same script you can run locally.
 - Free for this cadence.
 
-You can also trigger it on demand from the Actions tab (`workflow_dispatch`). A manual dispatch always runs the paid research, at about $12. Only Monday's scheduled run stands down after a local pass: see [The free path](#the-free-path-nov-2026).
-
-**Optional: Trigger.dev** ([`examples/trigger-alternative/`](../examples/trigger-alternative)).
-Graduate to this when you want durable multi-step execution, automatic retries, run-level observability, or **human-in-the-loop approval** (its v4 waitpoints can pause a run until you approve a step). It's the same logic as a scheduled task. Note: the Trigger.dev SDK brings OpenTelemetry/telemetry transitive dependencies with their own advisories; those run on Trigger.dev's infrastructure and are intentionally **not** installed in the default project, which is why this lives under `examples/`.
+You can also trigger it on demand from the Actions tab (`workflow_dispatch`). Since 4 Dec 2026 that runs only the free steps (sports, venue calendars, source check); the research itself is the `citypulse-sunday-research` scheduled task.
 
 ## The flow, step by step
 
@@ -90,8 +87,8 @@ If you ever want the old review gate (nothing goes live until you approve it), f
 ## Run it locally
 
 ```bash
-# .env.local must have DATABASE_URL, ANTHROPIC_API_KEY, and a Mapbox token
-npm run pipeline
+# .env.local must have DATABASE_URL and a Mapbox token; the run is --emit-queue, then --from (see below)
+npm run pipeline -- --emit-queue=<dir>/queue.json
 ```
 
 That bills the API, at about $12 a run.

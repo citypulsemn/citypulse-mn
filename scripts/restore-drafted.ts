@@ -1,10 +1,12 @@
 /**
  * Put drafted listings back with the date the ORGANISER publishes.
  *
- *   npx tsx scripts/restore-drafted.ts --dry-run        check, write nothing
- *   npx tsx scripts/restore-drafted.ts --limit=24       cap the spend
- *   npx tsx scripts/restore-drafted.ts --apply          apply the actions
- *   … --from=hide:source-hold                         work a different draft reason
+ *   npx tsx --env-file=.env.local scripts/restore-drafted.ts --emit=DIR [--limit=24]
+ *       writes DIR/queue.json: the drafted rows in batches, each with its prompt
+ *   ... subagents answer batch N into DIR/batch-N.md, with web search ...
+ *   npx tsx --env-file=.env.local scripts/restore-drafted.ts --answers=DIR           dry run
+ *   npx tsx --env-file=.env.local scripts/restore-drafted.ts --answers=DIR --apply   apply
+ *   ... --from=hide:source-hold                       work a different draft reason
  *
  * Input is every event drafted for the reason given by --from (default the
  * `wrong_event` sweep) that nobody has resolved. Output is one of three actions per row, decided by
@@ -16,17 +18,17 @@
  *   leave      — anything unclear. A drafted row is already safe, so the
  *                do-nothing branch costs nothing and is the right default.
  *
- * DRY RUN STILL SPENDS MONEY. It makes the same model calls and only skips the
- * writes, which is the point — you can read every proposed action before any of
- * them touches a live row.
+ * NO API CALL (4 Dec 2026). The research was a paid call per batch; now a Claude
+ * session answers the emitted prompts with subagents, as the verify pass does. The
+ * dry run reads the same answers and only skips the writes, so every proposed action
+ * can be read before any of them touches a live row.
  */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { requireSql } from "../lib/db";
 import { computeEventKey } from "../lib/event-key";
 import { isDateOnlyWallClock } from "../lib/dates";
-import { findCorrectDates } from "../lib/agents/research-agent";
-import { actionForRestore, type RestoreItem } from "../lib/restore-check";
-import { withinBudget, RUN_BUDGET_MS } from "../lib/verify";
-import { recordRunSpend } from "../lib/model-spend";
+import { actionForRestore, buildRestorePrompt, parseRestoreResults, type RestoreItem } from "../lib/restore-check";
 
 const arg = (n: string) => process.argv.find((a) => a.startsWith(`--${n}=`))?.split("=")[1];
 const APPLY = process.argv.includes("--apply");
@@ -37,10 +39,21 @@ const PER_BATCH = Math.max(1, Number(arg("batch") ?? 8));
 // pulled, and hardcoding one audit action meant the 18 rows held back from a
 // poisoned source were invisible to this script.
 const FROM = arg("from") ?? "hide:wrong-event";
+const EMIT = arg("emit");
+const ANSWERS = arg("answers");
+
+interface RestoreQueue {
+  at: string;
+  from: string;
+  batches: { n: number; ids: string[]; prompt: string }[];
+}
 
 async function main() {
+  if (!EMIT === !ANSWERS) {
+    console.error("[restore] ✗ pass exactly one of --emit=DIR or --answers=DIR. This script no longer calls the API.");
+    process.exit(2);
+  }
   const sql = requireSql();
-  if (!process.env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY is required");
 
   const rows = await sql<
     { id: string; title: string; venue: string; city: string; was: string; evidence: string }[]
@@ -52,29 +65,42 @@ async function main() {
     where a.action = ${FROM} and e.status = 'draft' and e.start_at > now()
     order by e.id, a.at desc`;
 
-  const items: RestoreItem[] = rows.slice(0, LIMIT);
-  console.log(`[restore] ${rows.length} drafted; checking ${items.length}${APPLY ? "" : "  (DRY RUN — no writes)"}`);
-  if (items.length === 0) return void (await sql.end({ timeout: 5 }));
+  if (EMIT) {
+    const items: RestoreItem[] = rows.slice(0, LIMIT);
+    const queue: RestoreQueue = { at: new Date().toISOString(), from: FROM, batches: [] };
+    for (let i = 0; i < items.length; i += PER_BATCH) {
+      const batch = items.slice(i, i + PER_BATCH);
+      queue.batches.push({ n: queue.batches.length + 1, ids: batch.map((b) => b.id), prompt: buildRestorePrompt(batch) });
+    }
+    mkdirSync(EMIT, { recursive: true });
+    writeFileSync(join(EMIT, "queue.json"), JSON.stringify(queue, null, 2));
+    console.log(
+      `[restore] ${rows.length} drafted; wrote ${items.length} in ${queue.batches.length} batch(es) to ${join(EMIT, "queue.json")}.` +
+        ` Answer batch N into ${join(EMIT, "batch-N.md")}, then run --answers=${EMIT}.`,
+    );
+    return void (await sql.end({ timeout: 5 }));
+  }
 
-  const batches: RestoreItem[][] = [];
-  for (let i = 0; i < items.length; i += PER_BATCH) batches.push(items.slice(i, i + PER_BATCH));
+  // --answers: only rows the queue sent out AND still drafted now. One resolved by
+  // hand since the emit is left alone rather than acted on twice.
+  const queue = JSON.parse(readFileSync(join(ANSWERS!, "queue.json"), "utf8")) as RestoreQueue;
+  if (queue.from !== FROM) throw new Error(`the queue was emitted for --from=${queue.from}, not ${FROM}`);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const sent = queue.batches.reduce((n, b) => n + b.ids.length, 0);
+  console.log(`[restore] ${sent} sent out; checking the answers${APPLY ? "" : "  (DRY RUN — no writes)"}`);
 
   const tally = { republish: 0, archive: 0, leave: 0, duplicate: 0 };
-  const startedAt = Date.now();
 
-  for (const [i, batch] of batches.entries()) {
-    if (!withinBudget(startedAt, Date.now(), RUN_BUDGET_MS * 3)) {
-      console.warn(`[restore] ⚠ budget reached after ${i}/${batches.length} batches — stopping cleanly`);
-      break;
-    }
-    console.log(`\n[restore] batch ${i + 1}/${batches.length}`);
-    let results;
-    try {
-      results = await findCorrectDates(batch);
-    } catch (err) {
-      console.error(`[restore] batch ${i + 1} failed:`, err);
+  for (const qb of queue.batches) {
+    const batch = qb.ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
+    console.log(`\n[restore] batch ${qb.n}/${queue.batches.length} (${batch.length} still drafted)`);
+    const file = join(ANSWERS!, `batch-${qb.n}.md`);
+    if (!existsSync(file)) {
+      console.error(`[restore] batch ${qb.n}: no answer file — its rows stay drafted`);
+      tally.leave += batch.length;
       continue;
     }
+    const results = parseRestoreResults(readFileSync(file, "utf8"), new Set(batch.map((b) => b.id)));
 
     // A row the model said nothing about stays drafted — silence is not a verdict.
     const answered = new Set(results.map((r) => r.id));
@@ -153,10 +179,7 @@ async function main() {
   await sql.end({ timeout: 5 });
 }
 
-main()
-  .catch((err) => {
-    console.error("[restore] fatal:", err);
-    process.exitCode = 1;
-  })
-  // Recorded whether the run finished or died: the calls were already paid for.
-  .finally(() => recordRunSpend("restore-drafted"));
+main().catch((err) => {
+  console.error("[restore] fatal:", err);
+  process.exitCode = 1;
+});

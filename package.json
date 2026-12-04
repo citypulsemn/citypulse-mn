@@ -26,7 +26,6 @@
     "pins": "tsx --env-file-if-exists=.env.local scripts/venue-pins.ts",
     "verify": "tsx --env-file-if-exists=.env.local scripts/verify-events.ts",
     "inbox": "tsx --env-file-if-exists=.env.local scripts/check-inbox.ts",
-    "resweep-verified": "tsx --env-file-if-exists=.env.local scripts/resweep-verified.ts",
     "places-coverage": "tsx scripts/places-coverage.ts",
     "playground-aerial": "tsx scripts/playground-aerial.ts",
     "places-candidates": "tsx scripts/places-candidates.ts",
@@ -43,7 +42,6 @@
     "delete-personal-data": "tsx --env-file-if-exists=.env.local scripts/delete-personal-data.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.117.1",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.0.0",
     "mapbox-gl": "^3.9.3",

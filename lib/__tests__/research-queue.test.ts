@@ -132,9 +132,13 @@ describe("the wiring the pure tests cannot see", () => {
   const root = join(__dirname, "..", "..");
   const script = readFileSync(join(root, "scripts", "run-pipeline.ts"), "utf8");
 
-  it("the flag guard runs before anything that can spend", () => {
-    expect(script.indexOf("flagProblem(")).toBeLessThan(script.indexOf("ANTHROPIC_API_KEY is required"));
-    expect(script.indexOf("researchStandDownFor(")).toBeLessThan(script.indexOf("ANTHROPIC_API_KEY is required"));
+  it("the flag guard, then the no-free-flag refusal, run before the database is touched", () => {
+    // Since 4 Dec 2026 there is no paid run: a bare command must stop, not research.
+    const guard = script.indexOf("flagProblem(");
+    const refuse = script.indexOf("if (!emitQueue && !fromDir)");
+    expect(guard).toBeGreaterThan(-1);
+    expect(refuse).toBeGreaterThan(guard);
+    expect(script.indexOf("DATABASE_URL is required")).toBeGreaterThan(refuse);
   });
 
   it("a dry run outside the free path is refused, not billed", () => {

@@ -60,9 +60,8 @@ lib/
 scripts/run-pipeline.ts The weekly orchestrator
 db/schema.sql           Database schema
 .github/workflows/      Weekly cron
-examples/trigger-alternative/   Optional Trigger.dev version of the pipeline
 ```
 
 ## Environment
 
-See [`.env.example`](.env.example). Website needs `DATABASE_URL` + `NEXT_PUBLIC_MAPBOX_TOKEN`; the pipeline also needs `ANTHROPIC_API_KEY` + a Mapbox geocoding token. Full matrix in [CONNECTORS-AND-TOOLS.md](docs/CONNECTORS-AND-TOOLS.md).
+See [`.env.example`](.env.example). Website needs `DATABASE_URL` + `NEXT_PUBLIC_MAPBOX_TOKEN`; the pipeline also needs a Mapbox geocoding token (no Anthropic key: its research runs as scheduled tasks). Full matrix in [CONNECTORS-AND-TOOLS.md](docs/CONNECTORS-AND-TOOLS.md).

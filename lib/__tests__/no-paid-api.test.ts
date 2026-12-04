@@ -109,3 +109,33 @@ describe("reels make no model call (step 2, Dec 2026)", () => {
     expect(run).toMatch(/if \(!smoke && !answersDir\)/);
   });
 });
+
+describe("nothing anywhere can call the API (step 3, Dec 2026)", () => {
+  const skip = new Set(["node_modules", ".next", ".git", ".claude", "__tests__", "docs"]);
+  const walk = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
+      if (skip.has(d.name)) return [];
+      const p = join(dir, d.name);
+      return d.isDirectory() ? walk(p) : /\.(ts|tsx|mjs|cjs|js)$/.test(d.name) ? [p] : [];
+    });
+  const code = ["app", "components", "lib", "scripts"].flatMap((d) => walk(join(ROOT, d)));
+
+  it("walks the real source tree", () => {
+    expect(code.length).toBeGreaterThan(100);
+    expect(code.some((f) => f.endsWith("run-pipeline.ts"))).toBe(true);
+  });
+
+  it("no source file imports the SDK or reads the key", () => {
+    for (const f of code) expect(readFileSync(f, "utf8"), f).not.toMatch(/@anthropic-ai\/sdk|ANTHROPIC_API_KEY/);
+  });
+
+  it("the SDK is not even installed", () => {
+    const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+    expect({ ...pkg.dependencies, ...pkg.devDependencies }).not.toHaveProperty("@anthropic-ai/sdk");
+  });
+
+  it("verify and research refuse to run without the free flags", () => {
+    expect(readFileSync(join(ROOT, "scripts", "verify-events.ts"), "utf8")).toMatch(/if \(!emitQueue && !fromFile\)/);
+    expect(readFileSync(join(ROOT, "scripts", "run-pipeline.ts"), "utf8")).toMatch(/if \(!emitQueue && !fromDir\)/);
+  });
+});

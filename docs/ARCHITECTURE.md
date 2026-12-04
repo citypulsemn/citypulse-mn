@@ -37,7 +37,7 @@ City Pulse MN is a Twin Cities events hub: a **Next.js website** (calendar + Map
 |---|---|---|
 | Runs where | GitHub Actions (or Trigger.dev) | Vercel → citypulsemn.com |
 | Cadence | Weekly cron | Every request (ISR, 5-min cache) |
-| Secrets | `DATABASE_URL`, `ANTHROPIC_API_KEY`, Mapbox geocoding token | `DATABASE_URL` (server), `NEXT_PUBLIC_MAPBOX_TOKEN` (browser) |
+| Secrets | `DATABASE_URL`, Mapbox geocoding token | `DATABASE_URL` (server), `NEXT_PUBLIC_MAPBOX_TOKEN` (browser) |
 | Writes? | Yes (drafts) | No |
 | Dependencies | `@anthropic-ai/sdk`, `postgres` | `next`, `react`, `mapbox-gl`, `postgres` |
 
@@ -66,7 +66,6 @@ db/
   schema.sql              The database schema
 .github/workflows/
   weekly-research.yml     Weekly cron that runs the pipeline
-examples/trigger-alternative/   Optional Trigger.dev version of the pipeline
 ```
 
 ## Read the rest
