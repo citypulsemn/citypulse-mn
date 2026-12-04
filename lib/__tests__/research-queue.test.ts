@@ -131,8 +131,6 @@ describe("the research floor — only a real pass stands the paid run down", () 
 describe("the wiring the pure tests cannot see", () => {
   const root = join(__dirname, "..", "..");
   const script = readFileSync(join(root, "scripts", "run-pipeline.ts"), "utf8");
-  const research = readFileSync(join(root, ".github", "workflows", "weekly-research.yml"), "utf8");
-  const digest = readFileSync(join(root, ".github", "workflows", "weekly-digest.yml"), "utf8");
 
   it("the flag guard runs before anything that can spend", () => {
     expect(script.indexOf("flagProblem(")).toBeLessThan(script.indexOf("ANTHROPIC_API_KEY is required"));
@@ -147,11 +145,4 @@ describe("the wiring the pure tests cannot see", () => {
     expect(script).toMatch(/if \(fromDir && !dryRun && answers && sql\) \{[\s\S]{0,300}'research_pass'/);
   });
 
-  it("the gate is on the schedule only: a manual dispatch means run it now", () => {
-    expect(research).toMatch(/github\.event_name == 'schedule' && '--skip-if-researched-recently=24'/);
-  });
-
-  it("Thursday's window cannot reach back to Monday's pass", () => {
-    expect(digest).toMatch(/npm run verify -- --skip-if-verified-recently=12/);
-  });
 });

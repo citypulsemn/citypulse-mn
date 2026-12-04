@@ -4,7 +4,6 @@ import { headers } from "next/headers";
 import { validateReport, addReport, type ReportInput } from "./event-reports";
 import { rateAllow, ipBucket, firstForwardedIp, RATE_LIMITS } from "./rate-limit";
 import { type ReportState } from "./report-types";
-import { dispatchReportCheck } from "./check-dispatch";
 
 // A "use server" module must export ONLY async server actions.
 // State type + initial value live in ./report-types.
@@ -54,31 +53,11 @@ export async function submitReportAction(
     return { status: "error", message: "Something went wrong — please try again." };
   }
 
-  // The report is SAVED. Everything below is best-effort: sendOperatorNotification
-  // never throws and its result is logged, not surfaced — a notification outage
-  // must not turn a successful report into an error for the reporter (rule 1).
-  // The weekly ops-digest Queue section is the backstop if this drops.
-  // Kick the automated check NOW rather than waiting for the next scheduled run.
-  // Best-effort, exactly like the notification below: the row is already
-  // committed, and the cron in check-reports.yml is what actually guarantees the
-  // check — see lib/check-dispatch.ts.
-  //
-  // Deliberately BEFORE the email so its outcome can ride along. On 10 Sep 2026
-  // this failed silently three times running — no token, then a token the live
-  // deployment could not see (Vercel binds env vars at build time), then a
-  // redirect eating the header — and every trace was a Vercel log line nobody
-  // had cause to open. The operator email is the one thing that gets read.
-  const dispatched = await dispatchReportCheck();
-  if (!dispatched) {
-    console.warn("[report] saved but the check was not dispatched — the cron will pick it up");
-  }
-
-  // NO EMAIL FROM HERE ANY MORE. Until 4 Oct 2026 this fired the instant a
-  // report arrived, before anything had been checked — so it could say that
-  // something had come in but not whether it was true, and the only action it
-  // offered was "go and look". scripts/check-inbox.ts now sends one email
-  // AFTER the check, carrying the verdict and the buttons. The dispatch above
-  // is what keeps that minutes away rather than half an hour.
+  // The report is SAVED, and nothing else happens here. The citypulse-inbox
+  // scheduled task on Taren's PC checks it on its next run (every two hours,
+  // 8am-10pm) and sends the one email, with the verdict and the buttons
+  // (scripts/check-inbox.ts). Until 4 Dec 2026 this line asked GitHub to run a
+  // paid check within the minute; that check called the API, so it is gone.
 
   return {
     status: "success",

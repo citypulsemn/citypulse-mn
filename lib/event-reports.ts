@@ -207,8 +207,8 @@ export interface UncheckedReportRow extends ReportRow {
 
 /**
  * Minutes the oldest unchecked report has been waiting, or undefined when there
- * are none. Feeds dispatchLagWarning — see there for why waiting time is the
- * signal rather than the token itself.
+ * are none. Feeds inboxLagWarning (lib/report-check.ts): waiting time is how missed
+ * local runs show up.
  */
 export async function getOldestUncheckedReportMinutes(): Promise<number | undefined> {
   if (!sql) return undefined;

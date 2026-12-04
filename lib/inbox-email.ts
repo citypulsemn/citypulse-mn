@@ -81,7 +81,7 @@ export function renderInboxEmail(
   reports: ReportRow[],
   siteUrl: string,
   secret: string,
-  /** Infra problem the operator must act on — see dispatchLagWarning(). Our own
+  /** Infra problem the operator must act on — see inboxLagWarning(). Our own
    *  words, never public input, but escaped like everything else regardless. */
   warning?: string,
 ): { subject: string; html: string; text: string } {

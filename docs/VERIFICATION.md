@@ -1,5 +1,7 @@
 # Freshness re-verification
 
+> **4 December 2026: no API calls from GitHub any more.** Both passes are now the scheduled tasks on Taren's PC (Monday 11am, Thursday 8am Central). `verify-events.yml` is deleted and the Thursday step in `weekly-digest.yml` with it; nothing pays for a short week. Why and how: `docs/deploy-history/DEPLOY-NO-PAID-API-STEP1.md`. Older sections below describe the paid path as history.
+
 Roadmap 4.5. Events are discovered weekly, but reality changes daily — shows get cancelled, sell out, and move. Before this, a show cancelled on Tuesday sat on the calendar until Monday's research run. Trust is the product; this closes the gap.
 
 ## How it works

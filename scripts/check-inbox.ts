@@ -1,48 +1,58 @@
 /**
  * THE INBOX: check what strangers sent us, then tell Taren once.
  *
- *   npm run inbox                 check and email
- *   npm run inbox -- --dry-run    check, print, write nothing, send nothing
+ *   npm run inbox                              say what is waiting (free)
+ *   npm run inbox -- --emit=DIR                write DIR/queue.json: the waiting items and
+ *                                              the prompts that check them (free)
+ *   npm run inbox -- --from=DIR [--dry-run]    read the answers in DIR, save them, email (free)
  *
- * Replaces scripts/check-reports.ts, which did this for reports only. The
- * architecture it replaces had three problems:
+ * NO MODEL CALL, ANYWHERE IN THIS FILE (Dec 2026). The checking itself is done by
+ * the citypulse-inbox scheduled task on Taren's PC, on the Claude subscription: it
+ * runs --emit, has subagents answer the prompts with web search, saves their
+ * answers as DIR/reports.md and DIR/submissions.md, then runs --from. Until 4 Dec
+ * 2026 this script called the API from GitHub Actions every half hour, and with
+ * auto-reload on, every paid call reached Taren's card. The prompts and parsers
+ * did not change; only who answers them did.
  *
- *   1. A submission got NO check at all. It was inserted and sat until
- *      somebody noticed the count in Monday's ops digest — up to seven days —
- *      and then the research was done by hand. Two were handled that way in
- *      Sep 2026 and each took a quarter of an hour.
- *   2. Both kinds fired an instant "something arrived" email BEFORE anything
- *      was checked. That email could not say whether the thing was real, so
- *      it could not be acted on; it only said "go and look". Deleted.
- *   3. A report therefore produced two emails and a submission one useless
- *      one. Now each arrival produces one email, after the checking, with the
- *      answer and the buttons in it.
+ * What this costs in promptness: a report used to be checked about a minute after
+ * it arrived (a GitHub dispatch from the form). Now it waits for the next local
+ * run, every two hours from 8am to 10pm Central, and overnight until 8am. The
+ * lag warning in the email (lib/report-check.ts inboxLagWarning) says when the
+ * wait was longer than any schedule explains, which means runs were missed.
  *
- * Runs on the same half-hourly cron as before. Both queues are usually empty
- * — 2-3 submissions and 3-7 reports a month — and an empty inbox costs two
- * SELECTs, no model call and no row.
+ * The queue file pins WHICH items were sent out to be checked. --from only saves
+ * answers for items in that file that are still unchecked, so a report that
+ * arrived mid-run waits for the next run instead of being marked "no verdict".
  */
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
 import { sql } from "../lib/db";
-import { dispatchLagWarning } from "../lib/check-dispatch";
-import { recordRunSpend } from "../lib/model-spend";
 import {
   getUncheckedReports,
   getOldestUncheckedReportMinutes,
   saveReportCheck,
   type UncheckedReportRow,
 } from "../lib/event-reports";
-import { getUncheckedSubmissions, saveSubmissionCheck } from "../lib/submissions";
-import { checkReportedListings, checkSubmissions } from "../lib/agents/research-agent";
 import {
+  getUncheckedSubmissions,
+  saveSubmissionCheck,
+  type UncheckedSubmissionRow,
+} from "../lib/submissions";
+import {
+  buildReportCheckPrompt,
+  parseReportChecks,
   selectReportsToCheck,
   recommendationFor,
   verdictHeadline,
+  inboxLagWarning,
   type ReportCheckInput,
   type ReportCheckResult,
 } from "../lib/report-check";
 import { chiNow } from "../lib/clock";
 import {
   hasExpired,
+  buildSubmissionCheckPrompt,
+  parseSubmissionChecks,
   recommendationForSubmission,
   submissionVerdictHeadline,
   type SubmissionCheckInput,
@@ -51,7 +61,19 @@ import {
 import { sendInboxEmail, type ReportRow, type SubmissionRow } from "../lib/inbox-email";
 
 const dryRun = process.argv.includes("--dry-run");
+const arg = (name: string) =>
+  process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) || undefined;
+const emitDir = arg("emit");
+const fromDir = arg("from");
 const LIMIT = 5;
+
+interface InboxQueue {
+  at: string;
+  reportIds: string[];
+  submissionIds: string[];
+  reportPrompt: string | null;
+  submissionPrompt: string | null;
+}
 
 function toReportInput(r: UncheckedReportRow): ReportCheckInput {
   return {
@@ -69,39 +91,8 @@ function toReportInput(r: UncheckedReportRow): ReportCheckInput {
   };
 }
 
-async function main() {
-  if (!sql) throw new Error("DATABASE_URL is required");
-
-  const pendingSubs = await getUncheckedSubmissions(LIMIT);
-  const pendingReports = await getUncheckedReports(LIMIT);
-  // Read the waiting time NOW: saveReportCheck below stamps checked_at, after
-  // which there is nothing left to measure. This is how a broken dispatch
-  // announces itself — see dispatchLagWarning() for why waiting time is the
-  // signal rather than the token.
-  const oldestWaitMinutes = await getOldestUncheckedReportMinutes();
-  console.log(
-    `[inbox] ${pendingSubs.length} unchecked submission(s), ${pendingReports.length} unchecked report(s)` +
-      `${dryRun ? " (DRY RUN)" : ""}`,
-  );
-  // The common case, by a long way. No key needed, no model call, no row.
-  if (pendingSubs.length === 0 && pendingReports.length === 0) {
-    return void (await sql.end({ timeout: 5 }));
-  }
-
-  // ── submissions ──────────────────────────────────────────────────────────
-  // Already over? That is arithmetic on a date the submitter gave us, not a
-  // question about the world, so it is settled here and costs nothing.
-  // Drive2Compare arrived for 3 Oct and was reviewed on 4 Oct: the check spent
-  // a search budget and came back "confirmed", correctly — the event was real.
-  // Timeliness was never the question it was asked.
-  const nowWall = chiNow();
-  const expired = pendingSubs.filter((s) => hasExpired(s.start_local, s.end_local, nowWall));
-  const liveSubs = pendingSubs.filter((s) => !hasExpired(s.start_local, s.end_local, nowWall));
-  for (const s of expired) {
-    console.log(`[inbox] EXPIRED       ${s.title} — ${s.start_local} is past, no check run`);
-  }
-
-  const subInputs: SubmissionCheckInput[] = liveSubs.map((s) => ({
+function toSubmissionInput(s: UncheckedSubmissionRow): SubmissionCheckInput {
+  return {
     submissionId: s.id,
     title: s.title,
     venue: s.venue,
@@ -113,68 +104,109 @@ async function main() {
     ticket_url: s.ticket_url,
     source_url: s.source_url,
     description: s.description,
-  }));
-  for (const s of subInputs) console.log(`[inbox] submission · ${s.title} @ ${s.venue}`);
+  };
+}
 
-  // Only needed once something actually reaches the model. An inbox holding
-  // nothing but expired submissions must not fail for want of a key.
-  if ((subInputs.length > 0 || pendingReports.length > 0) && !process.env.ANTHROPIC_API_KEY) {
-    throw new Error("ANTHROPIC_API_KEY is required");
+/** Already over? Arithmetic on the submitter's own date, settled without any check. */
+function splitExpired(subs: UncheckedSubmissionRow[]) {
+  const now = chiNow();
+  return {
+    expired: subs.filter((s) => hasExpired(s.start_local, s.end_local, now)),
+    live: subs.filter((s) => !hasExpired(s.start_local, s.end_local, now)),
+  };
+}
+
+async function main() {
+  if (!sql) throw new Error("DATABASE_URL is required");
+  if (emitDir && fromDir) throw new Error("--emit and --from do different jobs; pass one at a time.");
+
+  const pendingSubs = await getUncheckedSubmissions(LIMIT);
+  const pendingReports = await getUncheckedReports(LIMIT);
+  // Read the waiting time NOW: saveReportCheck below stamps checked_at.
+  const oldestWaitMinutes = await getOldestUncheckedReportMinutes();
+  console.log(
+    `[inbox] ${pendingSubs.length} unchecked submission(s), ${pendingReports.length} unchecked report(s)` +
+      `${dryRun ? " (DRY RUN)" : ""}`,
+  );
+
+  if (emitDir) {
+    const { live } = splitExpired(pendingSubs);
+    const reports = selectReportsToCheck(pendingReports.map(toReportInput), LIMIT);
+    const subs = live.map(toSubmissionInput);
+    const queue: InboxQueue = {
+      at: new Date().toISOString(),
+      reportIds: reports.map((r) => r.reportId),
+      // Expired ones ride along by id so --from can record them; they need no prompt.
+      submissionIds: pendingSubs.map((s) => s.id),
+      reportPrompt: reports.length > 0 ? buildReportCheckPrompt(reports) : null,
+      submissionPrompt: subs.length > 0 ? buildSubmissionCheckPrompt(subs) : null,
+    };
+    mkdirSync(emitDir, { recursive: true });
+    writeFileSync(join(emitDir, "queue.json"), JSON.stringify(queue, null, 2));
+    console.log(
+      `[inbox] wrote ${join(emitDir, "queue.json")}: ${reports.length} report(s) and ` +
+        `${subs.length} submission(s) to check, ${pendingSubs.length - subs.length} expired submission(s).`,
+    );
+    return void (await sql.end({ timeout: 5 }));
   }
 
-  // Recorded as a verdict so they leave the unchecked queue and are never paid
-  // for again. NOT auto-rejected: a mistyped year is the one way this is
-  // wrong, and binning a real event over it would be the expensive direction.
-  let subResults: SubmissionCheckResult[] = expired.map((s) => ({
+  if (!fromDir) {
+    // The old default called the API. Nothing here may, so the bare command only reports.
+    if (pendingSubs.length + pendingReports.length > 0) {
+      console.log("[inbox] items are waiting. The citypulse-inbox scheduled task checks them (--emit, then --from).");
+    }
+    return void (await sql.end({ timeout: 5 }));
+  }
+
+  // ── --from: save the answers for the items that were sent out ─────────────
+  const queue = JSON.parse(readFileSync(join(fromDir, "queue.json"), "utf8")) as InboxQueue;
+  const readAnswer = (name: string) => {
+    const p = join(fromDir, name);
+    return existsSync(p) ? readFileSync(p, "utf8") : "";
+  };
+
+  const sentSubs = new Set(queue.submissionIds);
+  const sentReports = new Set(queue.reportIds);
+  const workSubs = pendingSubs.filter((s) => sentSubs.has(s.id));
+  const workReports = pendingReports.filter((r) => sentReports.has(r.id));
+  console.log(`[inbox] ${workSubs.length} submission(s) and ${workReports.length} report(s) from the queue are still unchecked.`);
+  if (workSubs.length === 0 && workReports.length === 0) {
+    return void (await sql.end({ timeout: 5 }));
+  }
+
+  const { expired, live } = splitExpired(workSubs);
+  for (const s of expired) console.log(`[inbox] EXPIRED       ${s.title} — ${s.start_local} is past, no check run`);
+
+  // Recorded as a verdict so they leave the unchecked queue. NOT auto-rejected:
+  // a mistyped year is the one way this is wrong.
+  const subResults: SubmissionCheckResult[] = expired.map((s) => ({
     submissionId: s.id,
     verdict: "expired" as const,
     note: `Starts ${s.start_local}, which is past. No source check was run.`,
   }));
-  if (subInputs.length > 0) {
-    try {
-      subResults = await checkSubmissions(subInputs);
-    } catch (err) {
-      console.error("[inbox] the submission check failed:", err);
-    }
+  if (live.length > 0) {
+    subResults.push(...parseSubmissionChecks(readAnswer("submissions.md"), new Set(live.map((s) => s.id))));
   }
-  // Rule 6: a submission the model said nothing about is recorded as an error
-  // rather than left unchecked, or it is picked up and paid for every run.
+  // Rule 6: a submission the check said nothing about is recorded as an error,
+  // so a human sees it, rather than sitting unchecked and unmentioned.
   const subAnswered = new Set(subResults.map((r) => r.submissionId));
-  for (const s of subInputs) {
-    if (!subAnswered.has(s.submissionId)) {
-      subResults.push({
-        submissionId: s.submissionId,
-        verdict: "error",
-        note: "The check returned no verdict for this submission.",
-      });
+  for (const s of live) {
+    if (!subAnswered.has(s.id)) {
+      subResults.push({ submissionId: s.id, verdict: "error", note: "The check returned no verdict for this submission." });
     }
   }
 
-  // ── reports ──────────────────────────────────────────────────────────────
-  const repBatch = selectReportsToCheck(pendingReports.map(toReportInput), LIMIT);
-  for (const b of repBatch) console.log(`[inbox] report · ${b.title} @ ${b.venue} — "${b.reason.slice(0, 70)}"`);
-
-  let repResults: ReportCheckResult[] = [];
-  if (repBatch.length > 0) {
-    try {
-      repResults = await checkReportedListings(repBatch);
-    } catch (err) {
-      console.error("[inbox] the report check failed:", err);
-    }
-  }
+  const repResults: ReportCheckResult[] =
+    workReports.length > 0 ? parseReportChecks(readAnswer("reports.md"), new Set(workReports.map((r) => r.id))) : [];
   const repAnswered = new Set(repResults.map((r) => r.reportId));
-  for (const b of repBatch) {
-    if (!repAnswered.has(b.reportId)) {
-      repResults.push({
-        reportId: b.reportId,
-        verdict: "error",
-        note: "The check returned no verdict for this report.",
-      });
+  for (const r of workReports) {
+    if (!repAnswered.has(r.id)) {
+      repResults.push({ reportId: r.id, verdict: "error", note: "The check returned no verdict for this report." });
     }
   }
 
   // ── save, then say ───────────────────────────────────────────────────────
-  const subById = new Map(pendingSubs.map((s) => [s.id, s]));
+  const subById = new Map(workSubs.map((s) => [s.id, s]));
   for (const r of subResults) {
     const row = subById.get(r.submissionId);
     console.log(
@@ -194,7 +226,7 @@ async function main() {
     }
   }
 
-  const repById = new Map(pendingReports.map((p) => [p.id, p]));
+  const repById = new Map(workReports.map((p) => [p.id, p]));
   for (const r of repResults) {
     const row = repById.get(r.reportId);
     console.log(
@@ -219,18 +251,15 @@ async function main() {
     return row ? [{ result, row }] : [];
   });
 
-  const dispatchWarning = dispatchLagWarning(oldestWaitMinutes);
-  if (dispatchWarning) console.warn(`[inbox] ${dispatchWarning}`);
-  const sent = await sendInboxEmail(subRows, repRows, dispatchWarning);
+  const lagWarning = inboxLagWarning(oldestWaitMinutes);
+  if (lagWarning) console.warn(`[inbox] ${lagWarning}`);
+  const sent = await sendInboxEmail(subRows, repRows, lagWarning);
   if (sent) {
     console.log("[inbox] email sent");
   } else {
-    // FAIL THE JOB. On 9 Sep 2026 the report version of this printed a warning,
-    // exited 0 and showed green in Actions while a reader-reported wrong
-    // listing sat unmentioned. A delivery channel that cannot deliver is an
-    // outage, not a log line — and now that the instant ping is gone, this is
-    // the ONLY email these items will ever produce. The checks are already
-    // saved above, so failing here loses nothing and re-running is safe.
+    // FAIL THE RUN. On 9 Sep 2026 a warning-and-exit-0 here let a reader-reported
+    // wrong listing sit unmentioned. This is the ONLY email these items produce.
+    // The checks are saved above, so re-running is safe.
     console.error(
       `[inbox] ⚠ email NOT sent — see the cause above. ` +
         `${subRows.length + repRows.length} checked item(s) are saved but nobody has been told.`,
@@ -241,10 +270,7 @@ async function main() {
   await sql.end({ timeout: 5 });
 }
 
-main()
-  .catch((err) => {
-    console.error("[inbox] fatal:", err);
-    process.exitCode = 1;
-  })
-  // Recorded whether the run finished or died: the calls were already paid for.
-  .finally(() => recordRunSpend("check-reports", "inbox: submissions + reports"));
+main().catch((err) => {
+  console.error("[inbox] fatal:", err);
+  process.exitCode = 1;
+});

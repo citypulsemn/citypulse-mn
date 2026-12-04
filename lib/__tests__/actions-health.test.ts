@@ -153,8 +153,6 @@ describe("the watch list and the live read", () => {
     const files = WATCHED_WORKFLOWS.map((w) => w.file);
     expect(files).toContain("weekly-research.yml"); // the one that failed 4x
     expect(files).toContain("weekly-digest.yml");
-    expect(files).toContain("verify-events.yml");
-    expect(files).toContain("check-reports.yml");
     // manual-only: a dispatch someone ran once is not news
     expect(files).not.toContain("gsc-report.yml");
     expect(files).not.toContain("purge-cache.yml");

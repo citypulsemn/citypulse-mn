@@ -41,6 +41,8 @@ jobs:
     # (lib/verify.ts RUN_BUDGET_MS), so a 30-minute ceiling would have left only
     # ~9 minutes of queue slack — re-creating the Aug 6 failure while appearing
     # to fix something else. 60 leaves ~39, more than the 29 this job had before.
+    # That verify step was removed on 4 Dec 2026, so 60 now leaves nearly the
+    # whole hour as queue slack. Keep it: slack is what this number is for.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -57,7 +59,7 @@ jobs:
       # 5 Nov 2026 The Weeknd Night's page changed at 16:24 UTC, the verify pass
       # stamped it confirmed at 21:34 and the email went at 21:44. No model call and
       # no API key. continue-on-error: a calendar outage must not cost the list its
-      # email. Same conditions as the verify step below.
+      # email. Skipped on the safety-net run and on dry runs.
       - name: Reconcile listings against venue calendars before sending
         if: github.event.schedule != '0 20 * * 4' && github.event.inputs.dry_run != 'true'
         continue-on-error: true
@@ -66,35 +68,13 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
 
-      # ORDERING, not an optimization. This used to be a separate workflow at
-      # 16:00 — an hour AFTER the 15:00 send — so the highest-stakes surface on
-      # the site went out ahead of the week's verification pass. An email cannot
-      # be recalled. Swapping the two cron times would not have fixed it: this
-      # repo has seen the scheduler drift +1h02m to +3h52m, so cron cannot order
-      # two workflows. Same job, sequential steps, can.
-      #
-      # continue-on-error: a verification hiccup must never cost the list its
-      # email. Unverified content is a worse-than-usual digest; no digest is a
-      # missed week. The step reports its own failure in the log.
-      #
-      # Skipped on the safety-net run (the primary already did it, and re-running
-      # would spend a full pass re-checking rows verified five hours earlier) and
-      # on dry runs (a preview should not write verified_at).
-      #
-      # Stands down if a full supervised pass landed in the last 12 hours, which the
-      # 8am Central Thursday task aims to do (docs/MANUAL-VERIFY.md). 12 and not 72:
-      # Monday's pass is only about 70 hours old by now and must not count, or the
-      # list would get an email checked three days ago. A pass under the floor is
-      # ignored, and an unreadable database runs the pass, so the email never goes
-      # out on a guess.
-      - name: Verify upcoming events before sending
-        if: github.event.schedule != '0 20 * * 4' && github.event.inputs.dry_run != 'true'
-        continue-on-error: true
-        run: npm run verify -- --skip-if-verified-recently=12
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      # NO VERIFY STEP HERE (removed 4 Dec 2026). The listing check before the email
+      # is the citypulse-thursday-verify scheduled task on Taren's PC at 8am Central,
+      # on the Claude subscription, an hour before the 15:00 UTC send. This step used
+      # to run a paid pass whenever that one confirmed under 80; with auto-reload on,
+      # each one reached Taren's card. A short local pass now means a less-checked
+      # email that week, by decision. Nothing in .github/ may call the API
+      # (lib/__tests__/no-paid-api.test.ts).
 
       - name: Send weekly digest
         env:

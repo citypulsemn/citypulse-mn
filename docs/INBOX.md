@@ -1,5 +1,7 @@
 # The inbox — checking what strangers send us, then telling Taren once
 
+> **4 December 2026: no API calls from GitHub any more.** Reports and submissions are now checked by the `citypulse-inbox` scheduled task on Taren's PC, every two hours from 8am to 10pm Central, on the Claude subscription: `npm run inbox -- --emit=DIR`, subagents answer the prompts with web search, then `npm run inbox -- --from=DIR`. `check-reports.yml` and the form's GitHub dispatch are deleted. A report now waits up to two hours by day and until 8am overnight; the email warns when it waited more than 12 hours, which means runs were missed. Why and how: `docs/deploy-history/DEPLOY-NO-PAID-API-STEP1.md`. Older sections below describe the paid path as history.
+
 Shipped 4 October 2026. Replaces three separate channels with one.
 
 ## What changed, and why

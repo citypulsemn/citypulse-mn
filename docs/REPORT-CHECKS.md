@@ -1,5 +1,7 @@
 # Report checks — and deciding from the email
 
+> **4 December 2026: no API calls from GitHub any more.** The check no longer runs in GitHub Actions and is no longer dispatched from the form: the `citypulse-inbox` scheduled task runs it every two hours, 8am to 10pm Central (see `docs/INBOX.md`). `GH_DISPATCH_TOKEN` has no job now and can be deleted from Vercel. Why and how: `docs/deploy-history/DEPLOY-NO-PAID-API-STEP1.md`. Older sections below describe the paid path as history.
+
 What happens between a reader telling us a listing is wrong and that listing
 coming down.
 

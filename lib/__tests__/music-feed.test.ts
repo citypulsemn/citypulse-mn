@@ -78,11 +78,9 @@ describe("the wiring for shows the venue marks off", () => {
 
   it("reads the calendars right before the email, after which nothing can be recalled", () => {
     const importer = digest.indexOf("run: npm run import-venues");
-    const verify = digest.indexOf("run: npm run verify");
     const send = digest.indexOf("name: Send weekly digest");
     expect(importer).toBeGreaterThan(-1);
-    expect(importer).toBeLessThan(verify);
-    expect(verify).toBeLessThan(send);
+    expect(importer).toBeLessThan(send);
   });
 
   it("a calendar outage cannot cost the list its email", () => {

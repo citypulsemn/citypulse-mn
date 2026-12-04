@@ -1,6 +1,8 @@
 name: Weekly Event Research
 
-# Runs the research pipeline every Monday at 06:00 UTC, and on-demand.
+# Every Monday at 06:00 UTC, and on demand: the free checks that follow the
+# Sunday research (league schedules, venue calendars, cited pages). The research
+# itself runs on Taren's PC since 4 Dec 2026; see the note above the first step.
 on:
   schedule:
     - cron: "0 6 * * 1"
@@ -28,20 +30,15 @@ jobs:
       # network + noise steps we don't need in CI (small per-run minute saving).
       - run: npm ci --prefer-offline --no-audit --no-fund
 
-      # Stands down if a full local pass landed in the last 24 hours, which the
-      # Sunday evening scheduled task aims to do (docs/PIPELINE.md). Only this step
-      # stands down: the importers and the source check below still run, and the ops
-      # digest still fires when this workflow completes. A smaller pass is ignored,
-      # and an unreadable database runs the pass. A manual dispatch always runs.
-      - name: Run weekly research pipeline
-        run: npm run pipeline -- ${{ github.event_name == 'schedule' && '--skip-if-researched-recently=24' || '' }}
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          MAPBOX_GEOCODING_TOKEN: ${{ secrets.MAPBOX_GEOCODING_TOKEN }}
+      # NO RESEARCH STEP HERE (removed 4 Dec 2026). The research itself is the
+      # citypulse-sunday-research scheduled task on Taren's PC (Sunday 7pm Central,
+      # on the Claude subscription; docs/PIPELINE.md). This step used to run a paid
+      # pass whenever that one came in short. The free steps below still run every
+      # Monday and the ops digest still fires when this workflow completes, which is
+      # why the workflow keeps its name. Nothing in .github/ may call the API
+      # (lib/__tests__/no-paid-api.test.ts).
 
-      # Runs AFTER the pipeline, deliberately: the research agents are the thing
+      # Runs AFTER the Sunday research, deliberately: the research agents are the thing
       # being corrected. Whatever they invented about the Twins this week gets
       # measured against the league's own schedule before anybody sees it.
       #

@@ -1,5 +1,7 @@
 # The Weekly Pipeline
 
+> **4 December 2026: no API calls from GitHub any more.** Research runs only as the `citypulse-sunday-research` scheduled task (Sunday 7pm Central). The research step is gone from `weekly-research.yml`; its free steps (sports, venue calendars, source check) and the ops digest after it still run on Mondays. Why and how: `docs/deploy-history/DEPLOY-NO-PAID-API-STEP1.md`. Older sections below describe the paid path as history.
+
 How events get researched and written every week, fully automated. Code: [`scripts/run-pipeline.ts`](../scripts/run-pipeline.ts) (orchestrator), [`lib/agents/`](../lib/agents) (agents), [`lib/upsert.ts`](../lib/upsert.ts) (write).
 
 ## What runs it

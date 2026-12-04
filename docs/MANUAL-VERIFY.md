@@ -1,5 +1,7 @@
 # The supervised verify pass
 
+> **4 December 2026: no API calls from GitHub any more.** The supervised passes are now the ONLY verify passes. `verify-events.yml` is deleted and the verify step is gone from `weekly-digest.yml`, so a local pass under the floor of 80 is no longer topped up by a paid one: that week is less checked, by decision. Why and how: `docs/deploy-history/DEPLOY-NO-PAID-API-STEP1.md`. Older sections below describe the paid path as history.
+
 Shipped 12 October 2026. Lets the Monday verification be done in a supervised
 session instead of being bought from the API, and makes the automatic run stand
 down when it already has been.

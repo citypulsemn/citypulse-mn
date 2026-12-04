@@ -4,7 +4,6 @@ import { headers } from "next/headers";
 import { validateSubmission, addSubmission, type SubmissionInput } from "./submissions";
 import { rateAllow, ipBucket, firstForwardedIp, RATE_LIMITS } from "./rate-limit";
 import type { SubmitState } from "./submit-types";
-import { dispatchReportCheck } from "./check-dispatch";
 
 // A "use server" module must export ONLY async server actions.
 // State type + initial value live in ./submit-types.
@@ -58,20 +57,15 @@ export async function submitEventAction(
     return { status: "error", message: "Something went wrong — please try again." };
   }
 
-  // Saved. Kick the inbox check NOW rather than waiting for the half-hourly
-  // cron — best-effort, exactly as reports do it: the row is committed, and
-  // the cron is what actually guarantees the check (lib/check-dispatch.ts).
+  // Saved. The citypulse-inbox scheduled task checks it on its next run
+  // (scripts/check-inbox.ts); until 4 Dec 2026 a paid GitHub check was
+  // dispatched from here.
   //
   // No email from here. Until 4 Oct 2026 a submission produced an instant
   // "something arrived" message before anything had been checked, which could
   // not say whether the event was real. scripts/check-inbox.ts now sends one
   // email after the check, with the verdict, the corrections it found, and
   // one-tap publish/reject.
-  const dispatched = await dispatchReportCheck();
-  if (!dispatched) {
-    console.warn("[submit] saved but the check was not dispatched — the cron will pick it up");
-  }
-
   return {
     status: "success",
     message: "Thanks! Your event is in the queue — we review submissions and publish the ones that fit.",

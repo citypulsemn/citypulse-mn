@@ -44,8 +44,6 @@ export const ACTIONS_RUNS_PER_WORKFLOW = 5;
 export const WATCHED_WORKFLOWS: readonly { file: string; label: string }[] = [
   { file: "weekly-research.yml", label: "weekly research" },
   { file: "weekly-digest.yml", label: "subscriber email" },
-  { file: "verify-events.yml", label: "verify pass" },
-  { file: "check-reports.yml", label: "report checker" },
 ];
 
 export interface WorkflowRun {

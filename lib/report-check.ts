@@ -232,6 +232,34 @@ export function selectReportsToCheck<T extends { reportId: string }>(
   return pending.slice(0, Math.max(0, cap));
 }
 
+/**
+ * The longest a report should ever wait for the local inbox task (Dec 2026): it runs
+ * every two hours from 8am to 10pm Central, so a report filed just after the 10pm run
+ * waits until 8am, about ten hours. Twelve leaves slack for a run that starts late.
+ */
+export const INBOX_LAG_WARN_MINUTES = 12 * 60;
+
+/**
+ * Says, from nothing but how long the oldest report sat, whether local runs were
+ * missed: the PC was off, the task was disabled, or the subscription ran out of
+ * usage. Replaced dispatchLagWarning, which watched a GitHub token that no longer
+ * has a job. Silent when there is no age to judge (rule 6: an absent measurement
+ * must not read as "0 minutes, all well").
+ */
+export function inboxLagWarning(
+  oldestAgeMinutes: number | undefined,
+  threshold: number = INBOX_LAG_WARN_MINUTES,
+): string | undefined {
+  if (oldestAgeMinutes === undefined || !Number.isFinite(oldestAgeMinutes)) return undefined;
+  if (oldestAgeMinutes <= threshold) return undefined;
+  const hours = Math.floor(oldestAgeMinutes / 60);
+  return (
+    `This report waited ${hours} hours to be checked. The inbox task runs every two hours from 8am to 10pm, ` +
+    `so runs were missed: the PC was off or asleep, the citypulse-inbox task is disabled, or the Claude ` +
+    `subscription hit its usage limit.`
+  );
+}
+
 /** Compact line for the digest / the email body. */
 export function formatCheckLine(r: {
   verdict: CheckVerdict;

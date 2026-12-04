@@ -4,19 +4,7 @@ import { CATEGORY_KEYS } from "../categories";
 import { buildResearchPrompt, buildVenueSweepPrompt, buildVerifyPrompt } from "./prompts";
 import { parseVerdicts, type VerifiableEvent, type VerificationVerdict } from "../verify";
 import type { Venue } from "../venues";
-import {
-  buildReportCheckPrompt,
-  parseReportChecks,
-  type ReportCheckInput,
-  type ReportCheckResult,
-} from "../report-check";
 import { logUsage } from "../api-usage";
-import {
-  buildSubmissionCheckPrompt,
-  parseSubmissionChecks,
-  type SubmissionCheckInput,
-  type SubmissionCheckResult,
-} from "../submission-check";
 import {
   buildRestorePrompt,
   parseRestoreResults,
@@ -200,36 +188,6 @@ export async function verifyEventsBatch(
 }
 
 /**
- * Check reader reports against the venue's own calendar (Sep 2026).
- * Returns verdicts about the READER'S CLAIM; the caller stores them and a human
- * decides. See lib/report-check.ts for the incident that produced this.
- */
-export async function checkReportedListings(
-  items: ReportCheckInput[],
-  maxSearchUses = 10,
-): Promise<ReportCheckResult[]> {
-  if (items.length === 0) return [];
-
-  const stream = anthropic.messages.stream({
-    model: MODEL,
-    max_tokens: 4000,
-    tools: [
-      { type: "web_search_20250305", name: "web_search", max_uses: maxSearchUses },
-    ] as unknown as Anthropic.Tool[],
-    messages: [{ role: "user", content: buildReportCheckPrompt(items) }],
-  });
-
-  const res = await stream.finalMessage();
-  logUsage(`report-check:${items.length}`, MODEL, res.usage);
-  const text = res.content
-    .filter((b): b is Anthropic.TextBlock => b.type === "text")
-    .map((b) => b.text)
-    .join("\n");
-
-  return parseReportChecks(text, new Set(items.map((i) => i.reportId)));
-}
-
-/**
  * Find the real date for listings we had to draft (Sep 2026). A separate pass
  * from verification because it answers a different question — not "is this
  * right" but "what is it actually" — and because a wrong answer here WRITES to
@@ -260,38 +218,4 @@ export async function findCorrectDates(
     .join("\n");
 
   return parseRestoreResults(text, new Set(items.map((i) => i.id)));
-}
-
-/**
- * Check reader-submitted events before anyone is asked to look at them.
- *
- * Same shape as checkReportedListings, with more search budget per item: a
- * report names a listing we already hold, while a submission may be the first
- * time this calendar has heard of the event, so finding the organiser IS most
- * of the work. See lib/submission-check.ts for why it returns corrections
- * rather than a bare verdict.
- */
-export async function checkSubmissions(
-  items: SubmissionCheckInput[],
-  maxSearchUses = 14,
-): Promise<SubmissionCheckResult[]> {
-  if (items.length === 0) return [];
-
-  const stream = anthropic.messages.stream({
-    model: MODEL,
-    max_tokens: 6000,
-    tools: [
-      { type: "web_search_20250305", name: "web_search", max_uses: maxSearchUses },
-    ] as unknown as Anthropic.Tool[],
-    messages: [{ role: "user", content: buildSubmissionCheckPrompt(items) }],
-  });
-
-  const res = await stream.finalMessage();
-  logUsage(`submission-check:${items.length}`, MODEL, res.usage);
-  const text = res.content
-    .filter((b): b is Anthropic.TextBlock => b.type === "text")
-    .map((b) => b.text)
-    .join("\n");
-
-  return parseSubmissionChecks(text, new Set(items.map((i) => i.submissionId)));
 }

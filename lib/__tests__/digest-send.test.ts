@@ -142,61 +142,6 @@ describe("the Thursday safety-net run (Aug 6 2026 no-show)", () => {
 });
 
 /**
- * Verification must happen BEFORE the email, and cron cannot promise that —
- * this repo has seen the scheduler drift by up to +3h52m. The ordering is a
- * step order inside one job, which is why it is worth a drift guard: someone
- * "tidying" these two steps apart would silently restore the old failure.
- */
-describe("the digest verifies before it sends", () => {
-  const wf = readFileSync(
-    join(__dirname, "..", "..", ".github/workflows/weekly-digest.yml"),
-    "utf8",
-  );
-  const verifyAt = wf.indexOf("name: Verify upcoming events before sending");
-  const sendAt = wf.indexOf("name: Send weekly digest");
-
-  it("runs the verify step, ahead of the send step", () => {
-    expect(verifyAt).toBeGreaterThan(-1);
-    expect(sendAt).toBeGreaterThan(-1);
-    expect(verifyAt).toBeLessThan(sendAt);
-  });
-
-  it("a failed verification never costs the list its email", () => {
-    // Unverified content is a worse-than-usual digest. No digest is a missed
-    // week — the exact failure this workflow was rebuilt around in August.
-    const step = wf.slice(verifyAt, sendAt);
-    expect(step).toContain("continue-on-error: true");
-  });
-
-  it("skips the safety-net run and dry runs", () => {
-    const step = wf.slice(verifyAt, sendAt);
-    // The primary already verified; a second full pass five hours later would
-    // spend its budget re-checking rows it just confirmed.
-    expect(step).toContain("github.event.schedule != '0 20 * * 4'");
-    // A preview must not write verified_at.
-    expect(step).toContain("github.event.inputs.dry_run != 'true'");
-  });
-
-  it("has the key it needs to call the agent", () => {
-    const step = wf.slice(verifyAt, sendAt);
-    expect(step).toContain("ANTHROPIC_API_KEY");
-    expect(step).toContain("DATABASE_URL");
-  });
-
-  it("no longer pays for a second full pass an hour later", () => {
-    // The Thursday cron moved into this workflow. Leaving it in verify-events
-    // would run a full pass an hour after this one already ran.
-    const verifyWf = readFileSync(
-      join(__dirname, "..", "..", ".github/workflows/verify-events.yml"),
-      "utf8",
-    );
-    const crons = [...verifyWf.matchAll(/- cron: "([^"]+)"/g)].map((m) => m[1]);
-    // Monday only, at 20:00 so the 11am Central supervised pass lands first.
-    expect(crons).toEqual(["0 20 * * 1"]);
-  });
-});
-
-/**
  * 16 Sep 2026 — the admin's "Recent sends" panel showed three `failed · NOTHING
  * SENT` rows in six days while every real Thursday send was succeeding. None of
  * them was the scheduled job: GitHub Actions had not run since the Thursday.
