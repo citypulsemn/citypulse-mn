@@ -8,6 +8,7 @@ import {
 } from "../finalist-screen";
 import { mergeTopUp, selectFive } from "../select-events";
 import type { CandidateEvent } from "../types";
+import { NeedsAnswer } from "../answer-box";
 
 // Week of Mon Aug 24 – Fri Aug 28, 2026 (CDT, so -05:00 offsets read literally).
 const DAY = { mon: "24", tue: "25", wed: "26", thu: "27", fri: "28" } as const;
@@ -617,5 +618,34 @@ describe("finalizeFinalists", () => {
       finalizeFinalists({ ...base, pool: [ev("A", "mon")], screen, topUp }),
     ).rejects.toThrow("search down");
     expect(screen).not.toHaveBeenCalled();
+  });
+});
+
+// Dec 2026: the screen and the top-up are answered from the answer box, and a
+// question still waiting must stop the reel, never ship it on patterns alone.
+describe("finalizeFinalists with a waiting answer", () => {
+  it("a waiting screen is thrown through, not read as 'unavailable'", async () => {
+    const screen = vi.fn(async () => {
+      throw new NeedsAnswer("k1");
+    });
+    await expect(finalizeFinalists({ ...base, pool: WEEK, screen })).rejects.toBeInstanceOf(NeedsAnswer);
+  });
+
+  it("a waiting top-up is thrown through even after a flag", async () => {
+    // C is flagged in round 1 and the pool has no sixth event, so round 2 tops up.
+    const screen = screenBlocking("C");
+    const topUp = vi.fn(async () => {
+      throw new NeedsAnswer("k2");
+    });
+    await expect(finalizeFinalists({ ...base, pool: WEEK, screen, topUp })).rejects.toBeInstanceOf(NeedsAnswer);
+    expect(topUp).toHaveBeenCalledTimes(1);
+  });
+
+  it("a broken screen still proceeds on patterns with a warning", async () => {
+    const screen = vi.fn(async () => {
+      throw new Error("bad reply");
+    });
+    const out = await finalizeFinalists({ ...base, pool: WEEK, screen });
+    expect(out.warnings[0]).toMatch(/model brand screen unavailable \(bad reply\)/);
   });
 });

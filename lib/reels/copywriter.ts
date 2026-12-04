@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import type { AnswerBox } from "./answer-box";
 import type {
   BrollLine,
   CardEventLine,
@@ -11,7 +11,6 @@ import type {
 import { buildCopywriterPrompt } from "./prompts";
 import { CTA_LINE, detailsLine, headerFor } from "./format";
 import { MAX_TERM_WORDS, validateReelContent } from "./validate";
-import { logUsage } from "../api-usage";
 
 /**
  * The copywriter step: one Claude call turns a variant's 5 selected events
@@ -25,34 +24,10 @@ export interface CopywriterDeps {
   complete(prompt: string): Promise<string>;
 }
 
-// Constructed lazily so importing this module (e.g. in tests with fake deps)
-// never requires ANTHROPIC_API_KEY — the SDK throws at construction without it.
-let client: Anthropic | null = null;
-function anthropicClient(): Anthropic {
-  client ??= new Anthropic({
-    apiKey: process.env.ANTHROPIC_API_KEY,
-    timeout: 600_000,
-    maxRetries: 3,
-  });
-  return client;
-}
-
-export const realCopywriterDeps: CopywriterDeps = {
-  async complete(prompt: string): Promise<string> {
-    // No web search here, so a plain non-streaming call is fine.
-    const res = await anthropicClient().messages.create({
-      model: "claude-sonnet-4-6",
-      max_tokens: 4000,
-      messages: [{ role: "user", content: prompt }],
-    });
-    // See the note in authenticity.ts: its own client, so its own accounting.
-    logUsage("reels:copy", "claude-sonnet-4-6", res.usage);
-    return res.content
-      .filter((b): b is Anthropic.TextBlock => b.type === "text")
-      .map((b) => b.text)
-      .join("\n");
-  },
-};
+/** No API call since Dec 2026: the run passes the answer box (lib/reels/answer-box.ts). */
+export const copywriterFromBox = (box: AnswerBox): CopywriterDeps => ({
+  complete: (prompt) => box.ask("copy", prompt),
+});
 
 export interface CopyJson {
   names: string[];
@@ -206,7 +181,7 @@ export async function writeReelContent(
   variant: Variant,
   window: WeekWindow,
   selection: VariantSelection,
-  deps: CopywriterDeps = realCopywriterDeps,
+  deps: CopywriterDeps,
 ): Promise<ReelContent> {
   // Guard before spending model calls: a short selection can never validate
   // (the details rows are fixed), and mismatched arguments are a caller bug.

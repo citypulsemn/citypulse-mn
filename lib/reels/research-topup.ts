@@ -1,9 +1,8 @@
-import Anthropic from "@anthropic-ai/sdk";
+import type { AnswerBox } from "./answer-box";
 import type { CategoryKey } from "../types";
 import { CATEGORY_KEYS } from "../categories";
 import type { CandidateEvent, Variant, WeekWindow } from "./types";
 import { buildTopUpPrompt } from "./prompts";
-import { logUsage } from "../api-usage";
 import { familyGateReason, localWall, screenEvent } from "./select-events";
 
 /**
@@ -17,47 +16,15 @@ export interface TopUpDeps {
   completeWithSearch(prompt: string): Promise<string>;
 }
 
-// Lazy so importing this module (tests use fake deps) never requires
-// ANTHROPIC_API_KEY — the SDK throws at construction without it.
-let client: Anthropic | null = null;
-function anthropicClient(): Anthropic {
-  client ??= new Anthropic({
-    apiKey: process.env.ANTHROPIC_API_KEY,
-    timeout: 600_000,
-    maxRetries: 3,
-  });
-  return client;
-}
-
-export const realTopUpDeps: TopUpDeps = {
-  async completeWithSearch(prompt: string): Promise<string> {
-    // Streamed for the same reason as research-agent.ts: web-search runs are
-    // long, and non-streaming calls get cut mid-response ("Premature close").
-    const stream = anthropicClient().messages.stream({
-      model: "claude-sonnet-4-6",
-      max_tokens: 8000,
-      tools: [
-        { type: "web_search_20250305", name: "web_search", max_uses: 8 },
-      ] as unknown as Anthropic.Tool[],
-      messages: [{ role: "user", content: prompt }],
-    });
-    const res = await stream.finalMessage();
-    logUsage("reels:topup", "claude-sonnet-4-6", res.usage);
-    // Every top-up row is supposed to have been checked against the live web.
-    // A reply produced with zero searches is model recall wearing a source URL
-    // — refuse it; the reel is then skipped with this reason, never padded.
-    const searches =
-      (res.usage as { server_tool_use?: { web_search_requests?: number | null } | null })
-        .server_tool_use?.web_search_requests ?? 0;
-    if (searches === 0) {
-      throw new Error("web top-up reply used no web searches — rows unverified, refused");
-    }
-    return res.content
-      .filter((b): b is Anthropic.TextBlock => b.type === "text")
-      .map((b) => b.text)
-      .join("\n");
-  },
-};
+/**
+ * No API call since Dec 2026: the run passes the answer box (lib/reels/answer-box.ts).
+ * The old paid path refused a reply that used no web searches; a saved answer cannot
+ * prove its searches, so the citypulse-reels task tells the subagent to search and
+ * parseTopUpEvents still drops every row without a source URL.
+ */
+export const topUpFromBox = (box: AnswerBox): TopUpDeps => ({
+  completeWithSearch: (prompt) => box.ask("topup", prompt),
+});
 
 export interface TopUpResult {
   events: CandidateEvent[];
@@ -76,6 +43,9 @@ const PRICE_TIERS: readonly CandidateEvent["priceTier"][] = ["Free", "$", "$$", 
 // Never guess "Free" from a bad tier — a wrong Free burns trust worse than a
 // wrong dollar sign. Only the price text saying so earns it; otherwise mid-tier.
 function coerceTier(tier: unknown, price: string): CandidateEvent["priceTier"] {
+  // A "Free" the price text does not back is a guess too (4 Dec 2026: a top-up answer
+  // marked two markets Free whose page listed no price at all).
+  if (tier === "Free" && !/free/i.test(price)) return "$$";
   if (typeof tier === "string" && (PRICE_TIERS as readonly string[]).includes(tier)) {
     return tier as CandidateEvent["priceTier"];
   }
@@ -151,7 +121,7 @@ export async function topUpVariant(
   window: WeekWindow,
   need: number,
   haveTitles: string[],
-  deps: TopUpDeps = realTopUpDeps,
+  deps: TopUpDeps,
 ): Promise<TopUpResult> {
   if (need <= 0) return { events: [], warnings: [] };
 

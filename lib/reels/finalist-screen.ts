@@ -1,5 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { logUsage } from "../api-usage";
+import { isNeedsAnswer, type AnswerBox } from "./answer-box";
 import { dedupeKey, localWall } from "./select-events";
 import type { CandidateEvent, Variant, VariantSelection } from "./types";
 
@@ -114,38 +113,15 @@ export interface FinalistScreenDeps {
   complete(prompt: string): Promise<string>;
 }
 
-// Lazy so importing this module (tests use fake deps) never requires
-// ANTHROPIC_API_KEY — the SDK throws at construction without it.
-let client: Anthropic | null = null;
-function anthropicClient(): Anthropic {
-  client ??= new Anthropic({
-    apiKey: process.env.ANTHROPIC_API_KEY,
-    timeout: 120_000,
-    maxRetries: 3,
-  });
-  return client;
-}
-
-export const realFinalistScreenDeps: FinalistScreenDeps = {
-  async complete(prompt: string): Promise<string> {
-    const res = await anthropicClient().messages.create({
-      model: "claude-sonnet-4-6",
-      max_tokens: 1500,
-      messages: [{ role: "user", content: prompt }],
-    });
-    // See the note in authenticity.ts: its own client, so its own accounting.
-    logUsage("reels:screen", "claude-sonnet-4-6", res.usage);
-    return res.content
-      .filter((b): b is Anthropic.TextBlock => b.type === "text")
-      .map((b) => b.text)
-      .join("\n");
-  },
-};
+/** No API call since Dec 2026: the run passes the answer box (lib/reels/answer-box.ts). */
+export const finalistScreenFromBox = (box: AnswerBox): FinalistScreenDeps => ({
+  complete: (prompt) => box.ask("screen", prompt),
+});
 
 export async function screenFinalists(
   events: CandidateEvent[],
   todayIso: string,
-  deps: FinalistScreenDeps = realFinalistScreenDeps,
+  deps: FinalistScreenDeps,
 ): Promise<FinalistVerdict[]> {
   if (events.length === 0) return [];
   const prompt = buildFinalistScreenPrompt(events, todayIso);
@@ -235,6 +211,8 @@ export async function finalizeFinalists(args: {
       try {
         found = await topUp(selection.shortfall, have);
       } catch (err) {
+        // A question waiting for its answer is not a failure: the reel waits too.
+        if (isNeedsAnswer(err)) throw err;
         // Nothing flagged yet: fail exactly as the pre-screen pipeline did.
         // After a flag, a throw would lose the record of what was removed and
         // why, so return short instead (the caller skips the reel either way).
@@ -264,6 +242,8 @@ export async function finalizeFinalists(args: {
         throw new Error(`${verdicts.length} verdicts for ${unseen.length} events`);
       }
     } catch (err) {
+      // Waiting is not "unavailable": shipping on patterns alone is for a broken screen only.
+      if (isNeedsAnswer(err)) throw err;
       warnings.push(
         `model brand screen unavailable (${messageOf(err)}) — proceeded on patterns only`,
       );

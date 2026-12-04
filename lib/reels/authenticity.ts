@@ -1,5 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { logUsage } from "../api-usage";
+import { isNeedsAnswer, type AnswerBox } from "./answer-box";
 
 /**
  * Vision authenticity gate for b-roll candidates: Claude looks at each Pexels
@@ -12,17 +11,10 @@ import { logUsage } from "../api-usage";
  * and the search terms are already Minneapolis-specific, so a broken screen
  * degrades to the manual baseline — with a warning pushed so the manifest
  * says so honestly.
+ *
+ * No API call since Dec 2026: the question goes through the answer box
+ * (lib/reels/answer-box.ts) and a subagent of the citypulse-reels task answers it.
  */
-
-let client: Anthropic | null = null;
-function anthropicClient(): Anthropic {
-  client ??= new Anthropic({
-    apiKey: process.env.ANTHROPIC_API_KEY,
-    timeout: 120_000,
-    maxRetries: 3,
-  });
-  return client;
-}
 
 /**
  * The seasonal half of the screen (the owner's rule: "no video shots with
@@ -67,50 +59,36 @@ export function parseScreenVerdicts(text: string, expected: number): boolean[] {
   return parsed.map((v) => v === true);
 }
 
-export async function screenImagesWithClaude(
+export async function screenImagesFromBox(
+  box: AnswerBox,
   imageUrls: string[],
   seasonNote: string,
 ): Promise<boolean[]> {
   if (imageUrls.length === 0) return [];
-  const content: Anthropic.ContentBlockParam[] = [
-    { type: "text", text: buildScreenPrompt(seasonNote) },
-    ...imageUrls.map(
-      (url): Anthropic.ContentBlockParam => ({
-        type: "image",
-        source: { type: "url", url },
-      }),
-    ),
-  ];
-  const res = await anthropicClient().messages.create({
-    model: "claude-sonnet-4-6",
-    max_tokens: 500,
-    messages: [{ role: "user", content }],
-  });
-  // These modules build their own Anthropic client rather than going through
-  // lib/agents/research-agent.ts, so until 29 Sep 2026 their spend appeared in
-  // no [usage] line and no ledger — invisible even to the logs.
-  logUsage("reels:authenticity", "claude-sonnet-4-6", res.usage);
-  const text = res.content
-    .filter((b): b is Anthropic.TextBlock => b.type === "text")
-    .map((b) => b.text)
-    .join("\n");
+  const text = await box.ask("images", buildScreenPrompt(seasonNote), imageUrls);
   return parseScreenVerdicts(text, imageUrls.length);
 }
 
 /**
- * Wraps the Claude screen with fail-open degradation: any error accepts the
+ * Wraps the screen with fail-open degradation: any error accepts the
  * whole candidate set and records one warning, so a vision outage can't kill
  * a Monday run — it just reverts that term to the manual level of scrutiny.
+ *
+ * A question still WAITING for its answer also accepts, but silently and only
+ * for this round: the box records it, the run builds nothing for that reel, and
+ * the next round reads the real verdicts. Accepting provisionally lets one round
+ * ask every line's question instead of one line per round.
  */
 export function makeScreenImages(
   warnings: string[],
   seasonNote: string,
-  screen: (urls: string[], seasonNote: string) => Promise<boolean[]> = screenImagesWithClaude,
+  screen: (urls: string[], seasonNote: string) => Promise<boolean[]>,
 ): (urls: string[]) => Promise<boolean[]> {
   return async (urls: string[]) => {
     try {
       return await screen(urls, seasonNote);
     } catch (err) {
+      if (isNeedsAnswer(err)) return urls.map(() => true);
       warnings.push(
         `authenticity/season screen unavailable (${err instanceof Error ? err.message : String(err)}) — accepted ${urls.length} candidate(s) unscreened`,
       );

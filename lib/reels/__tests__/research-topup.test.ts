@@ -97,6 +97,17 @@ describe("parseTopUpEvents", () => {
     expect(warnings[0]).toMatch(/category "circus" is not valid/);
   });
 
+  it("a Free tier the price text does not back is a guess: mid-tier", () => {
+    const { events } = parseTopUpEvents(
+      JSON.stringify([
+        { ...goodRow, priceTier: "Free", price: "No admission price listed" },
+        { ...goodRow, title: "Truly Free", priceTier: "Free", price: "Free, all ages" },
+      ]),
+      "weird",
+    );
+    expect(events.map((e) => e.priceTier)).toEqual(["$$", "Free"]);
+  });
+
   it("coerces a bad priceTier from the price text, never guessing Free", () => {
     const rows = [
       { ...goodRow, priceTier: "cheap", price: "Free admission" },

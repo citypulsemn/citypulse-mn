@@ -87,3 +87,25 @@ describe("inboxLagWarning — missed local runs, not a slow schedule", () => {
     expect(inboxLagWarning(150, 120)).toBeDefined();
   });
 });
+
+describe("reels make no model call (step 2, Dec 2026)", () => {
+  const walk = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
+      d.isDirectory() ? walk(join(dir, d.name)) : /\.ts$/.test(d.name) ? [join(dir, d.name)] : [],
+    );
+  const files = [...walk(join(ROOT, "lib", "reels")), ...walk(join(ROOT, "scripts", "reels"))];
+
+  it("finds the reels code it is guarding", () => {
+    expect(files.some((f) => f.endsWith("copywriter.ts"))).toBe(true);
+    expect(files.some((f) => f.endsWith("run.ts"))).toBe(true);
+  });
+
+  it("nothing under lib/reels or scripts/reels imports the SDK or reads the key", () => {
+    for (const f of files) expect(readFileSync(f, "utf8"), f).not.toMatch(/@anthropic-ai\/sdk|ANTHROPIC_API_KEY/);
+  });
+
+  it("a real reels run needs the answer folder", () => {
+    const run = readFileSync(join(ROOT, "scripts", "reels", "run.ts"), "utf8");
+    expect(run).toMatch(/if \(!smoke && !answersDir\)/);
+  });
+});

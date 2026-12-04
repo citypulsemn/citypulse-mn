@@ -1,5 +1,7 @@
 # REELS.md — Automated Instagram Reels pipeline
 
+> **4 December 2026: reels no longer call the Anthropic API.** The four model questions (brand screen, web top-up, copywriting, b-roll picture screen) are written to an answer folder and answered by subagents of the `citypulse-reels` scheduled task (Monday and Friday 6:30am) on the Claude subscription: `npm run reels -- --answers=DIR` exits 3 while questions wait, the task answers them and reruns until it exits 0 or 1. The Windows tasks "CityPulse Reels Monday/Friday" are disabled; the three publish tasks are unchanged. A plain `npm run reels` now refuses. Why and how: `docs/deploy-history/DEPLOY-NO-PAID-API-STEP2.md`. The `ANTHROPIC_API_KEY` and Task Scheduler sections below are history.
+
 **Status:** built and smoke-verified locally (Aug 27, 2026). Waiting on two API
 keys to go live. One command produces a posting day's three finished reels.
 
