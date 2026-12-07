@@ -270,6 +270,10 @@ export interface OpsInputs {
    *  verified and since the newest research run started. Null on a side means
    *  none recorded. Absent where it is not gathered. */
   runner?: { verifyDays: number | null; researchDays: number | null };
+  /** A6 (Dec 2026 retro) — listings the verify pass hid in the last 7 days
+   *  (venue contradicts us, within 14 days) that are still hidden, each with a
+   *  "Put it back" button. Absent where not gathered. */
+  autoHidden?: { id: string; title: string; venue: string; day: string; actions: OpsAction[] }[];
 }
 
 /** A tappable decision rendered as a button in the HTML email. */
@@ -1016,6 +1020,21 @@ export function buildSections(inputs: OpsInputs, now: Date = new Date()): OpsSec
         ].filter(Boolean),
         actions: r.actions,
       })),
+    });
+  }
+
+  // 9b — Auto-hidden (A6). Not an alert: the rule did its job. It is the undo.
+  if (err("auto_hidden")) {
+    out.push({ title: "Hidden by the verify pass", lines: unavailable(err("auto_hidden")), alert: true });
+  } else if (inputs.autoHidden && inputs.autoHidden.length > 0) {
+    const n = inputs.autoHidden.length;
+    out.push({
+      title: "Hidden by the verify pass",
+      lines: [
+        `${n} listing${n === 1 ? "" : "s"} hidden this week: the venue's own calendar showed something else that night, within 14 days of the date. If one is real, put it back.`,
+      ],
+      alert: false,
+      items: inputs.autoHidden.map((h) => ({ lines: [`${h.title} — ${h.venue} · ${h.day}`], actions: h.actions })),
     });
   }
 

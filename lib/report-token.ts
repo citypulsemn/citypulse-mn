@@ -112,3 +112,22 @@ export function submissionActionUrl(
   const base = siteUrl.replace(/\/+$/, "");
   return `${base}/submission-action?id=${encodeURIComponent(id)}&a=${action}&t=${makeSubmissionToken(id, action, secret)}`;
 }
+
+/* ───────── the same machinery, for putting back an auto-hidden listing (A6) ───────── */
+
+/** One action, so a "put back" link cannot be edited into anything else. */
+export function makePutBackToken(id: string, secret: string): string {
+  return createHmac("sha256", secret).update(`putback:${id}`).digest("base64url");
+}
+
+export function verifyPutBackToken(id: string, token: string, secret: string): boolean {
+  const expected = Buffer.from(makePutBackToken(id, secret));
+  const got = Buffer.from(token ?? "");
+  if (expected.length !== got.length) return false;
+  return timingSafeEqual(expected, got);
+}
+
+export function putBackUrl(siteUrl: string, id: string, secret: string): string {
+  const base = siteUrl.replace(/\/+$/, "");
+  return `${base}/event-action?id=${encodeURIComponent(id)}&t=${makePutBackToken(id, secret)}`;
+}

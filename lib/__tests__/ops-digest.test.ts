@@ -1495,3 +1495,25 @@ describe("A1/A2 — the engagement line (Dec 2026 retro)", () => {
     expect(eng(healthy()).lines.join(" ")).not.toContain("email");
   });
 });
+
+describe("A6 — Hidden by the verify pass (Dec 2026 retro)", () => {
+  const sec = (i: OpsInputs) => buildSections(i, new Date("2026-12-07T14:00:00Z")).find((s) => s.title === "Hidden by the verify pass");
+  const one = { id: "x", title: "David Cook", venue: "The Hook and Ladder Theater", day: "Thu Dec 10, 19:30", actions: [{ label: "Put it back", href: "https://x/event-action?id=x&t=y" }] };
+
+  it("lists each hidden listing with its own Put it back button, without alerting", () => {
+    const s = sec(healthy({ autoHidden: [one] }))!;
+    expect(s.alert).toBe(false);
+    expect(s.lines[0]).toMatch(/^1 listing hidden this week/);
+    expect(s.items).toEqual([{ lines: ["David Cook — The Hook and Ladder Theater · Thu Dec 10, 19:30"], actions: one.actions }]);
+  });
+
+  it("absent when nothing was hidden or not gathered; alerts when the read failed", () => {
+    expect(sec(healthy({ autoHidden: [] }))).toBeUndefined();
+    expect(sec(healthy()))  .toBeUndefined();
+    expect(sec(healthy({ errors: { auto_hidden: "timeout" } }))!.alert).toBe(true);
+  });
+
+  it("the button reaches the email HTML as a link", () => {
+    expect(composeOpsDigest(healthy({ autoHidden: [one] }), new Date("2026-12-07T14:00:00Z")).html).toContain("event-action?id=x");
+  });
+});

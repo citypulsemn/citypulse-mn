@@ -27,7 +27,8 @@ import { getPendingSubmissionCount } from "./submissions";
 import { openFlagCount, openVerifyFlags } from "./verify-flags";
 import { getPendingReportCount, getOldestPendingReportDays, getPendingReportsWithChecks } from "./event-reports";
 import { formatCheckLine, type CheckVerdict } from "./report-check";
-import { reportActionUrl, reportActionSecret } from "./report-token";
+import { reportActionUrl, reportActionSecret, putBackUrl } from "./report-token";
+import { AUTO_HIDE_ACTION } from "./verify-hide";
 import { findContradictions, findPlaceholderTitles, formatFinding, type CalendarRow } from "./contradictions";
 
 /** How long the Monday numbers will wait on Google before shrugging. */
@@ -223,6 +224,28 @@ export async function gatherOpsInputs(): Promise<OpsInputs> {
         { label: "Keep it", href: reportActionUrl(site, r.id, "keep", secret) },
       ],
     }));
+  });
+
+  // A6 — what the verify pass hid this week that is STILL hidden, each with
+  // its "Put it back" button. Its own key: a failed read says so rather than
+  // printing nothing, which would read as "nothing was hidden".
+  const autoHidden = await wrap<OpsInputs["autoHidden"]>("auto_hidden", [], async () => {
+    if (!sql) throw new Error("no database connection");
+    const secret = reportActionSecret();
+    const site = (process.env.SITE_URL ?? "https://citypulsemn.com").replace(/\/+$/, "");
+    const rows = await sql<{ id: string; title: string; venue: string; day: string; sortKey: string }[]>`
+      select distinct on (e.id) e.id::text as id, e.title, e.venue,
+             to_char(e.start_at at time zone 'America/Chicago', 'Dy Mon DD, HH24:MI') as day,
+             to_char(e.start_at at time zone 'America/Chicago', 'YYYY-MM-DD"T"HH24:MI') as "sortKey"
+      from admin_audit a join events e on e.id = a.event_id
+      where a.action = ${AUTO_HIDE_ACTION} and a.at >= now() - interval '7 days' and e.status = 'draft'
+      order by e.id`;
+    return [...rows]
+      .sort((x, y) => x.sortKey.localeCompare(y.sortKey))
+      .map(({ sortKey: _sortKey, ...r }) => ({
+        ...r,
+        actions: [{ label: "Put it back", href: putBackUrl(site, r.id, secret) }],
+      }));
   });
 
   // The self-check. No outside source, so it can run for every category —
@@ -474,6 +497,7 @@ export async function gatherOpsInputs(): Promise<OpsInputs> {
     prevSearchImpressions,
     emailArrivals7,
     runner,
+    autoHidden,
     errors,
   };
 }

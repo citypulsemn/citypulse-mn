@@ -395,7 +395,9 @@ section 11.
 **Status, 7 Dec 2026.** Taren answered Q1–Q5 (section 11) and
 asked for A1, A2, A4, A7 and A8 together. All five are built in one change;
 see `docs/DEPLOY-RETRO-DEC-2026.md`. A3 built the same day, see
-`docs/DEPLOY-A3-RESEARCH-MIX.md`. Next up: A6. A9 is
+`docs/DEPLOY-A3-RESEARCH-MIX.md`. A6 built the same day, see
+`docs/DEPLOY-A6-QUEUES.md`; it does not yet meet its done-when (about 53
+flagged, not under 20). A9 is
 closed (Q3 chose freeze). A5 waits on Q6.
 
 ### Now — before the holiday peak

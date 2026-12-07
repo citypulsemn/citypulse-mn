@@ -41,6 +41,7 @@ import {
 } from "../lib/upsert";
 import type { EventStatus } from "../lib/types";
 import { recordRunSpend } from "../lib/model-spend";
+import { hideContradictedListings, AUTO_HIDE_DAYS } from "../lib/verify-hide";
 
 const arg = (n: string) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
 
@@ -212,11 +213,23 @@ async function main() {
     );
     reportUnproven(unprovenAlarm(routed.confirms.length, routed.flags));
 
-    if (!dryRun && (routed.cancels.length > 0 || routed.confirms.length > 0)) {
+    // A6 (Taren's Q2a, 7 Dec 2026): a listing the venue's own calendar
+    // contradicts, starting within AUTO_HIDE_DAYS, comes down now rather than
+    // waiting in the queue. Reads the OPEN flags, so it also catches ones raised
+    // by earlier passes. The Monday ops email carries a "Put it back" button.
+    const hidden = await hideContradictedListings(dryRun);
+    for (const h of hidden) {
+      console.log(`[verify]   ⤓ ${dryRun ? "WOULD HIDE" : "HIDDEN"} "${h.title}" @ ${h.venue} · ${h.day} — venue lists something else`);
+    }
+    if (hidden.length > 0) {
+      console.log(`[verify] ${hidden.length} contradicted listing(s) within ${AUTO_HIDE_DAYS} days ${dryRun ? "would be" : "were"} hidden.`);
+    }
+
+    if (!dryRun && (routed.cancels.length > 0 || routed.confirms.length > 0 || hidden.length > 0)) {
       await revalidateAndReport(
         "verify",
-        `verify pass (from file) — ${routed.cancels.length} cancelled, ${routed.confirms.length} confirmed`,
-        routed.cancels.map((c) => c.id),
+        `verify pass (from file) — ${routed.cancels.length} cancelled, ${routed.confirms.length} confirmed, ${hidden.length} hidden`,
+        [...routed.cancels.map((c) => c.id), ...hidden.map((h) => h.id)],
       );
     }
     return void (await sql.end({ timeout: 5 }));

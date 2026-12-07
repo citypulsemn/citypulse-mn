@@ -83,7 +83,11 @@ export function actionFor(v: VerificationVerdict): VerifyAction {
     case "not_found":
       return { kind: "flag", id: v.id, verdict: "not_found", note: "source page not found — NOT cancelled on absence" };
     case "wrong_event":
-      // FLAGGED, not auto-hidden, and deliberately so. This is the strongest
+      // FLAGGED here, and since 7 Dec 2026 HIDDEN after the pass when the
+      // listing starts within 14 days (lib/verify-hide.ts, Taren's Q2a in
+      // docs/RETRO-DEC-2026.md), with a one-tap "Put it back" in the Monday ops
+      // email. The reasoning below still holds further out, where a person has
+      // time to look. Originally: FLAGGED, not auto-hidden, and deliberately so. This is the strongest
       // negative the pass can produce, but it is still ONE instrument, and a
       // support act, a co-headline or a renamed billing can all look like "a
       // different act". The house standard for hiding is two instruments

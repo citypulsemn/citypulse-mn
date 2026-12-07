@@ -145,6 +145,9 @@ export async function getAdminEvents(opts: {
   // email's count cannot drift. Two round trips, in exchange for one definition.
   // (That comment said "on a nine-row table" until 10 Nov 2026. It was 71.)
   const flaggedOnly = status === "flagged";
+  // A6 — hidden listings that start in the next 14 days, soonest first: the one
+  // route back for a draft that may be real (Publish) or is not (Archive).
+  const hiddenSoon = status === "hidden-soon";
   const flaggedIds = flaggedOnly ? await openVerifyFlagIds() : [];
   if (flaggedOnly && flaggedIds.length === 0) return [];
 
@@ -157,7 +160,7 @@ export async function getAdminEvents(opts: {
       price, price_tier, ticket_url, description, image, source_url, status,
       to_char(created_at at time zone 'America/Chicago', 'Mon DD, HH24:MI') as created_label
     from events
-    where ${flaggedOnly ? sql`id = any(${flaggedIds}::uuid[])` : status ? sql`status = ${status}` : sql`true`}
+    where ${flaggedOnly ? sql`id = any(${flaggedIds}::uuid[])` : hiddenSoon ? sql`status = 'draft' and start_at >= now() - interval '12 hours' and start_at < now() + interval '14 days'` : status ? sql`status = ${status}` : sql`true`}
       and ${q ? sql`(title ilike ${like} or venue ilike ${like} or city ilike ${like})` : sql`true`}
     -- MOST DANGEROUS FIRST, matching the email. openVerifyFlagIds() returns
     -- the ids already ranked by flagRank (wrong_event, then cancelled, then the
@@ -170,7 +173,7 @@ export async function getAdminEvents(opts: {
     -- It also fixes which rows the limit drops: truncating a rank-ordered list
     -- loses the least dangerous, where truncating a date-ordered one lost
     -- whatever happened to be latest.
-    order by ${flaggedOnly ? sql`array_position(${flaggedIds}::uuid[], id)` : sql`created_at desc`}
+    order by ${flaggedOnly ? sql`array_position(${flaggedIds}::uuid[], id)` : hiddenSoon ? sql`start_at, title` : sql`created_at desc`}
     limit ${limit}
   `;
   return rows.map(adminRowToEvent);

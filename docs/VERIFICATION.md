@@ -64,6 +64,13 @@ support act or a renamed billing can look like "a different act"; the house
 standard for hiding is two instruments agreeing (`scripts/resolve-conflicts.ts`).
 What it guarantees is that the listing is not stamped verified.
 
+**Changed 7 Dec 2026 (retro A6, Taren's Q2a):** inside 14 days, `wrong_event`
+now **hides** the listing (status `draft`), and the Monday ops email carries a
+"Put it back" button for each one. Taren chose this trade because the flags
+piled up faster than one person could clear them. Two cases stay as flags for a
+person: sports, and two contradicted listings in one room on one day. See
+`lib/verify-hide.ts` and `docs/DEPLOY-A6-QUEUES.md`.
+
 **Also fixed:** `parseVerdicts` defaulted a missing `verdict` field to
 `"confirmed"`, so a malformed answer stamped `verified_at` on an event nobody had
 checked. It now skips the entry. Silence is not a confirmation.

@@ -838,3 +838,49 @@ describe("the slice guard — an empty region must fail loudly, not silently pas
     expect(gather.slice(start, end).length).toBeGreaterThan(200);
   });
 });
+
+describe("A6 — the clash noise measured on 7 Dec 2026", () => {
+  it("two date-only rows in one room are not a clash (no times to compare)", () => {
+    const r = findContradictions([
+      row("a", "Turf Club", "2026-12-20T00:00", "Trailer Trash: Honky Tonk Holiday Family Matinee"),
+      row("b", "Turf Club", "2026-12-20T00:00", "A Charlie Brown Christmas (ft. Blue Ox Trio)"),
+    ]);
+    expect(r.conflicts).toEqual([]);
+  });
+
+  it("one date-only row against a timed one is not a clash either", () => {
+    const r = findContradictions([
+      row("a", "Turf Club", "2026-12-20T00:00", "Holiday Matinee"),
+      row("b", "Turf Club", "2026-12-20T02:30", "Late Night Set"),
+    ]);
+    expect(r.conflicts).toEqual([]);
+  });
+
+  it("a date-only DUPLICATE is still reported", () => {
+    const r = findContradictions([
+      row("a", "Turf Club", "2026-12-20T00:00", "Trailer Trash Holiday Matinee"),
+      row("b", "Turf Club", "2026-12-20T00:00", "Trailer Trash Holiday Matinee"),
+    ]);
+    expect(r.duplicates).toHaveLength(1);
+  });
+
+  it("timed rows in one room at one time still clash", () => {
+    const r = findContradictions([
+      row("a", "The Hook and Ladder Theater", "2026-12-11T19:30", "The Steepwater Band"),
+      row("b", "The Hook and Ladder Theater", "2026-12-11T19:30", "Trailer Trash's Trashy Little X-Mas (Friday)"),
+    ]);
+    expect(r.conflicts).toHaveLength(1);
+  });
+
+  it("Three Rivers Park District is a park system and the Bell Museum a museum", () => {
+    const r = findContradictions([
+      row("a", "Three Rivers Park District", "2026-12-13T10:00", "Cross-country Ski Lessons: Family Classic", "family"),
+      row("b", "Three Rivers Park District", "2026-12-13T10:00", "Family Needle Felting: Holiday Creations", "family"),
+      row("c", "Bell Museum", "2026-12-23T10:00", "Winter Waltz", "family"),
+      row("d", "Bell Museum", "2026-12-23T10:00", "Selections from Creating Art, Thinking Science", "family"),
+    ]);
+    expect(r.conflicts).toEqual([]);
+    expect(CONCURRENT_VENUES[roomKey("Three Rivers Park District")]).toBeTruthy();
+    expect(CONCURRENT_VENUES[roomKey("Bell Museum")]).toBeTruthy();
+  });
+});

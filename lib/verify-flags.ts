@@ -65,6 +65,8 @@ export interface OpenVerifyFlag {
    * day does not answer it.
    */
   day: string;
+  /** The listing's category. Optional so older callers and fixtures need not carry it. */
+  category?: string;
 }
 
 /**
@@ -97,6 +99,15 @@ export function byDanger(a: OpenVerifyFlag, b: OpenVerifyFlag): number {
   );
 }
 
+/**
+ * A6 (Dec 2026 retro) — a verdict that is information, not a problem. "Sold
+ * out" means the pass found the show on the venue's page: real, on that date.
+ * It sat in the queue beside wrong listings, 3 of the 61 open on 7 Dec 2026.
+ */
+export function isProblemVerdict(verdict: string): boolean {
+  return verdict !== "sold_out";
+}
+
 /** Every listing with an open verify flag, most dangerous verdict first. */
 export async function openVerifyFlags(): Promise<OpenVerifyFlag[]> {
   if (!sql) return [];
@@ -104,7 +115,7 @@ export async function openVerifyFlags(): Promise<OpenVerifyFlag[]> {
     select distinct on (e.id)
            e.id::text as id,
            coalesce(a.patch->>'verdict', 'flag') as verdict,
-           e.title, e.venue,
+           e.title, e.venue, e.category,
            to_char(e.start_at at time zone 'America/Chicago', 'YYYY-MM-DD"T"HH24:MI') as start,
            -- A RUN states its span. Widening the window clause below made runs
            -- reachable here for the first time, and this printed start_at alone,
@@ -131,7 +142,10 @@ export async function openVerifyFlags(): Promise<OpenVerifyFlag[]> {
       and (e.verified_at is null or a.at > e.verified_at)
       and greatest(e.start_at, e.end_at, e.multi_day_end) >= now()
     order by e.id, a.at desc`;
-  return [...rows].sort(byDanger);
+  // The LATEST flag decides (distinct on above), so a show whose newest
+  // verdict is sold_out leaves the queue even if an older flag said otherwise:
+  // the newest pass found it on the venue's page.
+  return [...rows].filter((f) => isProblemVerdict(f.verdict)).sort(byDanger);
 }
 
 /**

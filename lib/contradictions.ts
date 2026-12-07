@@ -1,4 +1,5 @@
 import { foldTitle, canonicalizeVenue } from "./canonicalize";
+import { isDateOnlyWallClock } from "./dates";
 
 /**
  * THINGS THE CALENDAR CAN CATCH BY LOOKING AT ITSELF.
@@ -130,6 +131,13 @@ export const CONCURRENT_VENUES: Record<string, string> = {
   "crowhassan park reserve": "park reserve — several programme areas",
   "murphyhanrehan park reserve": "park reserve — several programme areas",
   "cleary lake regional park": "regional park — several programme areas",
+  // A6 (7 Dec 2026): seven of the day's 21 clashes. The venue sweep names the
+  // DISTRICT, not the park, so every Three Rivers programme on a day shares
+  // one "room" that is really a park system of twenty-odd parks.
+  "three rivers park district": "park system — programmes run at many parks",
+  // A6: a planetarium show and an exhibit both listed at opening time (three
+  // of the 21) — the same shape as the Science Museum above.
+  "bell museum": "museum — exhibits plus planetarium shows",
   // Rooms that book an early show and a late one on the same night.
   // Matching is EXACT, so a venue string that names a specific room needs its
   // own entry. That is deliberate: "Guthrie Theater" is a three-stage complex,
@@ -408,6 +416,15 @@ export function findContradictions(rows: CalendarRow[]): ContradictionReport {
         const kind = looksLikeSameEvent(a.title, b.title, venue, { sameStart: apart === 0 })
           ? "duplicate"
           : "conflict";
+
+        // A6 (7 Dec 2026): a date-only row has no time, so it cannot clash
+        // with anything — "both 00:00" was eight of the day's 21 clashes. Only
+        // CONFLICTS are skipped; two date-only rows with one title are still a
+        // duplicate worth reporting.
+        if (kind === "conflict" && (isDateOnlyWallClock(a.start) || isDateOnlyWallClock(b.start))) {
+          skippedCount.set(venue, (skippedCount.get(venue) ?? 0) + 1);
+          continue;
+        }
 
         // A concurrent venue runs different things side by side, so a CONFLICT
         // there is expected. A DUPLICATE is not, and until 29 Sep this skip ran

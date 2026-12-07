@@ -25,6 +25,9 @@ export default async function AdminEventsPage({
           <option value="flagged">⚠ Flagged by the verify pass</option>
           <option value="published">Published</option>
           <option value="draft">Hidden (draft)</option>
+          {/* A6 — the drafts worth a decision: starting within two weeks,
+              soonest first. Publish puts one back; Archive retires it. */}
+          <option value="hidden-soon">Hidden, starting in the next 14 days</option>
           <option value="cancelled">Cancelled</option>
           <option value="archived">Archived</option>
         </select>
