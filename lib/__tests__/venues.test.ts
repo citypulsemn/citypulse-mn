@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { VENUES, venuesFor, shardVenues, isVenueAnchored, VENUE_ANCHORED } from "../venues";
+import { VENUES, SWEEP_ONLY, venuesFor, shardVenues, isVenueAnchored, VENUE_ANCHORED, sweepTargets, monthsTouched } from "../venues";
+import { VENUE_PAGES } from "../venue-pages";
+import { buildResearchQueue } from "../research-queue";
 import { buildVenueSweepPrompt } from "../agents/prompts";
 import { areaOf } from "../areas";
 import { CATEGORY_KEYS } from "../categories";
@@ -49,8 +51,12 @@ describe("venue registry", () => {
   it("venue-anchors exactly the fragmented categories", () => {
     expect(isVenueAnchored("music")).toBe(true);
     expect(isVenueAnchored("family")).toBe(true);
-    expect(isVenueAnchored("festival")).toBe(false); // festivals aggregate fine
-    for (const c of VENUE_ANCHORED) expect(venuesFor(c).length).toBeGreaterThan(0);
+    // A3 (Dec 2026): festival and food joined. They aggregated fine in summer
+    // and ran empty in winter, while out-earning music per listing.
+    expect(isVenueAnchored("festival")).toBe(true);
+    expect(isVenueAnchored("food")).toBe(true);
+    expect(isVenueAnchored("arts")).toBe(false);
+    for (const c of VENUE_ANCHORED) expect(sweepTargets(c, "2026-12-07", "2027-01-06").length).toBeGreaterThan(0);
   });
 });
 
@@ -116,5 +122,76 @@ describe("venue sweeps compose with the 4.1 classifier", () => {
       category: "music",
     });
     expect(r.category).toBe("music");
+  });
+});
+
+describe("A3 — research moved toward food, festivals and the unusual (Dec 2026)", () => {
+  const WINTER: [string, string] = ["2026-12-07", "2027-01-06"];
+  const JULY: [string, string] = ["2027-07-01", "2027-07-31"];
+  const names = (c: Parameters<typeof sweepTargets>[0], w: [string, string]) => sweepTargets(c, ...w).map((v) => v.name);
+  const sweepTasks = (startDate: string, endDate: string) =>
+    buildResearchQueue([{ label: "near", startDate, endDate, maxSearchUses: 8 }]).filter((t) => t.id.includes("-venues-"));
+
+  it("monthsTouched spans the year boundary and never overruns", () => {
+    expect([...monthsTouched("2026-12-07", "2027-01-06")]).toEqual([12, 1]);
+    expect([...monthsTouched("2027-07-01", "2027-07-31")]).toEqual([7]);
+    expect([...monthsTouched("2026-11-15", "2027-02-10")]).toEqual([11, 12, 1, 2]);
+    expect(monthsTouched("2026-01-01", "2027-12-31").size).toBe(12);
+  });
+
+  it("reallocates, never adds: 10 sweeps a week, winter and summer, as before", () => {
+    expect(sweepTasks(...WINTER)).toHaveLength(10);
+    expect(sweepTasks(...JULY)).toHaveLength(10);
+    expect(sweepTasks("2027-09-01", "2027-09-30")).toHaveLength(10);
+  });
+
+  it("winter: food, festival and the frozen-lake oddities get sweeps", () => {
+    const ids = sweepTasks(...WINTER).map((t) => t.id);
+    expect(ids.filter((i) => i.startsWith("near-food-"))).toHaveLength(2);
+    expect(ids.filter((i) => i.startsWith("near-festival-"))).toHaveLength(1);
+    expect(ids.filter((i) => i.startsWith("near-weird-"))).toHaveLength(2);
+    expect(ids.filter((i) => i.startsWith("near-music-"))).toHaveLength(2);
+    expect(names("weird", WINTER)).toEqual(expect.arrayContaining(["Art Shanty Projects", "Luminary Loppet"]));
+    expect(names("festival", WINTER)).toContain("Saint Paul Winter Carnival");
+  });
+
+  it("seasons hold: no bandshell in January, no fall farm in winter, no ice in July", () => {
+    expect(names("music", WINTER)).not.toContain("Lake Harriet Bandshell");
+    expect(names("music", JULY)).toContain("Lake Harriet Bandshell");
+    expect(names("weird", WINTER)).not.toContain("Sever's (seasonal festivals)");
+    expect(names("weird", ["2027-09-20", "2027-10-19"])).toContain("Sever's (seasonal festivals)");
+    expect(names("weird", JULY)).not.toContain("Art Shanty Projects");
+    expect(names("festival", JULY)).not.toContain("Saint Paul Winter Carnival");
+  });
+
+  it("music keeps its free importer: the rooms it reads are not swept, and keep their pages", () => {
+    const swept = names("music", JULY);
+    for (const room of ["First Avenue & 7th St Entry", "Turf Club", "Fine Line", "Palace Theatre"]) {
+      expect(swept).not.toContain(room);
+      expect(VENUE_PAGES.map((p) => p.name)).toContain(room);
+    }
+  });
+
+  it("every registry venue keeps its page; sweep-only sources never get one", () => {
+    expect(VENUE_PAGES).toHaveLength(VENUES.length);
+    const pages = new Set(VENUE_PAGES.map((p) => p.name));
+    for (const v of SWEEP_ONLY) expect(pages.has(v.name)).toBe(false);
+    expect(VENUES.some((v) => v.organiser)).toBe(false);
+  });
+
+  it("sweep-only sources are well-formed and land in a real area", () => {
+    const all = [...VENUES, ...SWEEP_ONLY].map((v) => v.name);
+    expect(new Set(all).size).toBe(all.length);
+    for (const v of SWEEP_ONLY) {
+      expect(areaOf({ city: v.city })).not.toBe("other");
+      for (const m of v.months ?? []) expect(m >= 1 && m <= 12).toBe(true);
+    }
+  });
+
+  it("an organiser is named as one, so its place becomes the venue", () => {
+    const p = buildVenueSweepPrompt("weird", names("weird", WINTER).map((n) => [...VENUES, ...SWEEP_ONLY].find((v) => v.name === n)!), ...WINTER);
+    expect(p).toContain("Art Shanty Projects (Minneapolis) — calendar: artshantyprojects.org — an organiser, not a room");
+    expect(p).not.toContain("Can Can Wonderland (St Paul) — calendar: cancanwonderland.com — an organiser");
+    expect(p).toContain("for an organiser, the place its page names");
   });
 });

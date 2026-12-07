@@ -12,7 +12,7 @@ import {
 } from "../research-queue";
 import { buildResearchPrompt, buildVenueSweepPrompt } from "../agents/prompts";
 import { CATEGORY_KEYS } from "../categories";
-import { venuesFor, shardVenues, isVenueAnchored } from "../venues";
+import { sweepTargets, shardVenues, isVenueAnchored } from "../venues";
 import { VENUES_PER_SHARD, VENUE_SWEEP_SEARCHES } from "../pipeline-config";
 import type { HorizonWindow } from "../horizon";
 
@@ -21,7 +21,7 @@ const mid: HorizonWindow = { label: "mid", startDate: "2026-12-09", endDate: "20
 
 describe("buildResearchQueue — the calls the paid loop would make", () => {
   const anchored = CATEGORY_KEYS.filter(isVenueAnchored);
-  const shards = anchored.flatMap((c) => shardVenues(venuesFor(c), VENUES_PER_SHARD));
+  const shards = anchored.flatMap((c) => shardVenues(sweepTargets(c, near.startDate, near.endDate), VENUES_PER_SHARD));
 
   it("one generic task per category, plus the near band's venue sweeps", () => {
     expect(buildResearchQueue([near])).toHaveLength(CATEGORY_KEYS.length + shards.length);
@@ -50,7 +50,7 @@ describe("buildResearchQueue — the calls the paid loop would make", () => {
     const sweep = tasks.find((t) => t.id === "near-music-venues-1")!;
     expect(
       sweep.prompt.startsWith(
-        buildVenueSweepPrompt("music", shardVenues(venuesFor("music"), VENUES_PER_SHARD)[0], near.startDate, near.endDate),
+        buildVenueSweepPrompt("music", shardVenues(sweepTargets("music", near.startDate, near.endDate), VENUES_PER_SHARD)[0], near.startDate, near.endDate),
       ),
     ).toBe(true);
     expect(sweep.maxSearches).toBe(VENUE_SWEEP_SEARCHES);

@@ -1,5 +1,5 @@
 import { CATEGORY_KEYS } from "./categories";
-import { venuesFor, shardVenues, isVenueAnchored } from "./venues";
+import { sweepTargets, shardVenues, isVenueAnchored } from "./venues";
 import { VENUES_PER_SHARD, VENUE_SWEEP_SEARCHES } from "./pipeline-config";
 import { buildResearchPrompt, buildVenueSweepPrompt } from "./agents/prompts";
 import type { HorizonWindow } from "./horizon";
@@ -62,7 +62,7 @@ export function buildResearchQueue(windows: HorizonWindow[]): ResearchTask[] {
         prompt: withSessionRules(buildResearchPrompt(category, win.startDate, win.endDate), win.maxSearchUses),
       });
       if (isVenueAnchored(category) && win.label === "near") {
-        shardVenues(venuesFor(category), VENUES_PER_SHARD).forEach((shard, i) => {
+        shardVenues(sweepTargets(category, win.startDate, win.endDate), VENUES_PER_SHARD).forEach((shard, i) => {
           tasks.push({
             id: `${win.label}-${category}-venues-${i + 1}`,
             band: win.label,

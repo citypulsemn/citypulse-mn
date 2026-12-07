@@ -20,6 +20,26 @@ Coverage becomes a function of the venue list rather than of what a generic sear
 
 ## How it runs
 
+**Since 7 Dec 2026 (retro A3)** the anchored categories are music, family,
+Unique, **Food & Drink and Festival**, and the sweep budget is unchanged at 10
+agents and 100 searches a week. What moved:
+
+- A venue can be on the registry for its **page** and off the **sweep**
+  (`sweep: false`): the five rooms `import-venues` reads for free (First Avenue,
+  7th St Entry, Turf Club, Fine Line, Palace), the two arenas the general music
+  agent finds anyway, and the music rooms with the fewest ticket clicks per
+  listing. Their venue pages are untouched.
+- `months` limits a venue to its season: the outdoor music rooms May–Sep,
+  Sever's Sep–Oct, the winter organisers Dec–Feb.
+- `SWEEP_ONLY` holds sweep targets with no venue page: taprooms, a food hall,
+  restaurants that ticket events, Union Depot, the State Fairgrounds, and the
+  winter organisers (Winter Carnival, The Great Northern, Art Shanty Projects,
+  pond hockey, the Luminary Loppet). An `organiser` is told to give the place
+  its page names as the venue. They were picked from our own listing and
+  ticket-click history on 7 Dec 2026.
+- `sweepTargets(category, start, end)` is the one function the queue reads.
+  A test pins the weekly total at 10 sweeps in winter, July and September.
+
 - Venue sweeps run in the **near band only** (the next 30 days) — that's where accuracy matters and where venue calendars are actually published.
 - The generic category agent still runs; sweeps are **additive**. Overlap is harmless: dedup on `event_key` collapses it.
 - If the generic agent fails, sweeps still run (and vice versa) — one failure no longer takes the category down with it.

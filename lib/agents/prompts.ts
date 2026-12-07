@@ -109,12 +109,16 @@ After your research, output ONLY a JSON array of event objects, inside a single 
  */
 export function buildVenueSweepPrompt(
   category: CategoryKey,
-  venues: { name: string; city: string; calendarHint?: string }[],
+  venues: { name: string; city: string; calendarHint?: string; organiser?: boolean }[],
   startDate: string,
   endDate: string,
 ): string {
   const list = venues
-    .map((v) => `- ${v.name} (${v.city})${v.calendarHint ? ` — calendar: ${v.calendarHint}` : ""}`)
+    .map(
+      (v) =>
+        `- ${v.name} (${v.city})${v.calendarHint ? ` — calendar: ${v.calendarHint}` : ""}` +
+        (v.organiser ? " — an organiser, not a room: give the place its page names as the venue" : ""),
+    )
     .join("\n");
 
   return `You are a VENUE SWEEP agent for City Pulse MN (${category} focus).
@@ -127,7 +131,7 @@ For each venue, look up its official calendar / event listing page (search "<ven
 
 For each event, gather:
 - title (the act/show name — e.g. the band or artist)
-- venue (use the venue name as given above)
+- venue (use the venue name as given above; for an organiser, the place its page names)
 - address (street address of the venue)
 - city
 - start (ISO 8601, local time, e.g. 2026-06-20T19:30)
