@@ -31,6 +31,7 @@
     "places-candidates": "tsx scripts/places-candidates.ts",
     "research-places": "tsx --env-file-if-exists=.env.local scripts/research-places.ts",
     "ops-digest": "tsx --env-file-if-exists=.env.local scripts/send-ops-digest.ts",
+    "audience": "tsx --env-file-if-exists=.env.local scripts/audience-read.ts",
     "gsc-report": "tsx --env-file-if-exists=.env.local scripts/gsc-report.ts",
     "import-sports": "tsx --env-file-if-exists=.env.local scripts/import-sports.ts",
     "dedupe-flagged": "tsx --env-file-if-exists=.env.local scripts/dedupe-flagged.ts",

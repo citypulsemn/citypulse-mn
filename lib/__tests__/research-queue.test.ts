@@ -7,6 +7,7 @@ import {
   researchPassIsFull,
   researchStandDownFor,
   RESEARCH_MIN_UPSERTED,
+  researchStartedAt,
   type RecentResearchPass,
 } from "../research-queue";
 import { buildResearchPrompt, buildVenueSweepPrompt } from "../agents/prompts";
@@ -149,4 +150,20 @@ describe("the wiring the pure tests cannot see", () => {
     expect(script).toMatch(/if \(fromDir && !dryRun && answers && sql\) \{[\s\S]{0,300}'research_pass'/);
   });
 
+});
+
+describe("A7 — researchStartedAt: a local run's real start", () => {
+  const now = new Date("2026-12-13T19:00:00Z");
+  it("uses the queue's own time when it is recent", () => {
+    expect(researchStartedAt("2026-12-13T18:05:00.000Z", now).toISOString()).toBe("2026-12-13T18:05:00.000Z");
+  });
+  it("falls back to now for missing, unreadable, future or stale times", () => {
+    for (const bad of [undefined, null, 42, "", "Sunday", "2026-12-13T19:30:00Z", "2026-12-10T18:00:00Z"]) {
+      expect(researchStartedAt(bad, now)).toBe(now);
+    }
+  });
+  it("keeps exactly two days, refuses a minute more", () => {
+    expect(researchStartedAt("2026-12-11T19:00:00Z", now).toISOString()).toBe("2026-12-11T19:00:00.000Z");
+    expect(researchStartedAt("2026-12-11T18:59:00Z", now)).toBe(now);
+  });
 });

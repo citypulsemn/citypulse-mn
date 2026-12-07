@@ -427,6 +427,26 @@ export async function gatherOpsInputs(): Promise<OpsInputs> {
   // the column that sat frozen at 28 Sep for four weeks while nothing read it.
   const sourceSweep = await wrap("source_sweep", null, () => getSourceSweepHealth());
 
+  // A1 — event-page arrivals from our own email (StatBeacon reads utm_medium).
+  const emailArrivals7 = await wrap<number | null>("email_arrivals", null, async () => {
+    if (!sql) throw new Error("no database connection");
+    const [row] = await sql<{ n: number }[]>`
+      select coalesce(sum(count), 0)::int as n from referrer_stats
+      where host = 'email'
+        and day > (now() at time zone 'America/Chicago')::date - 7`;
+    return row?.n ?? 0;
+  });
+
+  // A7 — how long since the PC runner last did each job.
+  const runner = await wrap<OpsInputs["runner"]>("runner", undefined, async () => {
+    if (!sql) throw new Error("no database connection");
+    const [row] = await sql<{ verify_days: number | null; research_days: number | null }[]>`
+      select
+        (select extract(epoch from now() - max(verified_at)) / 86400 from events)::float8 as verify_days,
+        (select extract(epoch from now() - max(started_at)) / 86400 from pipeline_runs)::float8 as research_days`;
+    return { verifyDays: row?.verify_days ?? null, researchDays: row?.research_days ?? null };
+  });
+
   return {
     actions,
     prevSeries,
@@ -452,6 +472,8 @@ export async function gatherOpsInputs(): Promise<OpsInputs> {
     prevSitemapUrls,
     search,
     prevSearchImpressions,
+    emailArrivals7,
+    runner,
     errors,
   };
 }

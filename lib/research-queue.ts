@@ -145,3 +145,19 @@ export function researchStandDownFor(
   }
   return { pass: null, tooSmall };
 }
+
+/**
+ * A7 (Dec 2026 retro) — when a local research run really started.
+ *
+ * Research happens in a scheduled session that emits the queue, researches for
+ * up to an hour, then applies with `--from`. The run row used to be stamped at
+ * APPLY time, so every local run read "duration 0s" and its start said nothing
+ * about when the research ran. The queue's own `generatedAt` is the start.
+ * Anything unreadable, in the future, or over 2 days old (a stale folder being
+ * re-applied) falls back to now: an honest apply time beats a misleading one.
+ */
+export function researchStartedAt(generatedAt: unknown, now: Date): Date {
+  const t = typeof generatedAt === "string" ? Date.parse(generatedAt) : NaN;
+  if (!Number.isFinite(t) || t > now.getTime() || now.getTime() - t > 2 * 86_400_000) return now;
+  return new Date(t);
+}

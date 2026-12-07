@@ -32,6 +32,9 @@ export function normalizeReferrer(raw: unknown, selfHosts: string[] = SELF): str
   if (typeof raw !== "string") return null;
   let host = raw.trim().toLowerCase();
   if (host === "") return "direct";
+  // A1 — the beacon's fixed word for "arrived from one of our emails"
+  // (StatBeacon reads utm_medium). Not a host, so it is matched exactly.
+  if (host === "email") return "email";
 
   // Accept a full URL too, and keep only its host. Belt and braces: the client
   // is supposed to send a bare hostname, but the endpoint is public.
@@ -83,6 +86,7 @@ const BRANDS: [RegExp, string][] = [
 export function referrerLabel(host: string): string {
   if (host === "direct") return "Direct / none";
   if (host === "internal") return "Within the site";
+  if (host === "email") return "Our email";
   for (const [re, name] of BRANDS) if (re.test(host)) return name;
   return host;
 }
@@ -99,6 +103,7 @@ export type ReferrerChannel = "search" | "social" | "email" | "direct" | "intern
 export function referrerChannel(host: string): ReferrerChannel {
   if (host === "direct") return "direct";
   if (host === "internal") return "internal";
+  if (host === "email") return "email";
   const label = referrerLabel(host);
   if (SEARCH.has(label)) return "search";
   if (SOCIAL.has(label)) return "social";
@@ -120,4 +125,26 @@ export function byChannel(
   return [...acc.entries()]
     .map(([channel, count]) => ({ channel, count, share: total > 0 ? count / total : 0 }))
     .sort((a, b) => b.count - a.count);
+}
+
+/**
+ * A1 (Dec 2026 retro) — what a VIEW beacon reports as its arrival, decided in
+ * the browser. Our email links carry utm_medium=digest or =forward, and mail
+ * apps usually send no referrer, so those arrivals used to count as "direct".
+ * They now report the fixed word "email". Otherwise only the referrer's bare
+ * hostname leaves the page ("" when there is none): a full referring URL can
+ * carry someone's search terms or a session id.
+ */
+export function beaconArrival(search: string, referrer: string): string {
+  try {
+    const medium = new URLSearchParams(search).get("utm_medium");
+    if (medium === "digest" || medium === "forward") return "email";
+  } catch {
+    // fall through to the referrer
+  }
+  try {
+    return referrer ? new URL(referrer).hostname : "";
+  } catch {
+    return "";
+  }
 }

@@ -231,6 +231,23 @@ export const CARD_COPY = {
     "Five {plural} from our list this week. {places} Which ones have you been to? More at citypulsemn.com/places",
 };
 
+/**
+ * A4 (Dec 2026 retro) — the line under the header that says this page has an
+ * email, and jumps to its sign-up box. /this-week opens this way and converts
+ * about 19 readers per 1,000; day pages (2 per 1,000) and /this-weekend (0 of
+ * 903) had no such line. `lead` is the sentence, `cta` the link after it.
+ */
+export const SUBSCRIBE_HOOKS = {
+  day: {
+    lead: "That's everything for one day. Every Thursday we email a shorter list: the week's best, picked by hand.",
+    cta: "Get it free →",
+  },
+  weekend: {
+    lead: "Every Thursday morning we email a shortlist of the week's best, weekend included, before your plans fill up.",
+    cta: "Get Thursday's email →",
+  },
+};
+
 export interface SupportLink {
   /** The payment page's own URL. Stripe payment link, Ko-fi, Buy Me a Coffee — whatever the host gives us. */
   url: string;

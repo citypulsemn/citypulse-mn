@@ -4,6 +4,7 @@ import {
   referrerLabel,
   referrerChannel,
   byChannel,
+  beaconArrival,
 } from "../referrers";
 
 describe("normalizeReferrer — a trust boundary, not a formatter", () => {
@@ -136,5 +137,29 @@ describe("byChannel", () => {
       { host: "instagram.com", count: NaN },
     ]);
     expect(out).toEqual([{ channel: "search", count: 10, share: 1 }]);
+  });
+});
+
+describe("A1 — arrivals from our own email", () => {
+  it("reports 'email' for digest and forward links, whatever the referrer", () => {
+    expect(beaconArrival("?utm_source=email&utm_medium=digest", "")).toBe("email");
+    expect(beaconArrival("?utm_medium=forward", "https://mail.google.com/x?y=1")).toBe("email");
+  });
+
+  it("falls back to the bare referrer host, never the full URL", () => {
+    expect(beaconArrival("", "https://www.google.com/search?q=secret")).toBe("www.google.com");
+    expect(beaconArrival("?utm_medium=social", "https://nextdoor.com/p/1")).toBe("nextdoor.com");
+    expect(beaconArrival("", "")).toBe("");
+    expect(beaconArrival("", "not a url")).toBe("");
+  });
+
+  it("stores, labels and channels the word as email", () => {
+    expect(normalizeReferrer("email")).toBe("email");
+    expect(normalizeReferrer(" EMAIL ")).toBe("email");
+    expect(referrerLabel("email")).toBe("Our email");
+    expect(referrerChannel("email")).toBe("email");
+    // a look-alike host is not the token
+    expect(normalizeReferrer("email.com")).toBe("email.com");
+    expect(normalizeReferrer("emails")).toBeNull();
   });
 });

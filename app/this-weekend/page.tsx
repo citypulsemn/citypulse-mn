@@ -3,6 +3,7 @@ import { TopBar } from "@/components/TopBar";
 import { ViewToggleLinks } from "@/components/ViewToggle";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SubscribeBand } from "@/components/SubscribeBand";
+import { SUBSCRIBE_HOOKS } from "@/lib/editorial";
 import { EventDayCard } from "@/components/EventDayCard";
 import { FeedSubscribe } from "@/components/FeedSubscribe";
 import { getEvents } from "@/lib/events";
@@ -90,6 +91,17 @@ export default async function ThisWeekendPage() {
           </div>
           <FeedSubscribe slug="this-weekend" source="weekend" />
         </div>
+
+        {/* A4 — the /this-week opening. The band renders after the first
+            section only when there are events, so the link does too. */}
+        {total > 0 && (
+          <p className="page-intro">
+            {SUBSCRIBE_HOOKS.weekend.lead}{" "}
+            <a className="page-intro-cta" href="#subscribe-band-title">
+              {SUBSCRIBE_HOOKS.weekend.cta}
+            </a>
+          </p>
+        )}
 
         {total === 0 ? (
           <div className="day-empty">

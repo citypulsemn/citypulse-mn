@@ -8,8 +8,8 @@ Every section is gathered independently in `scripts/send-ops-digest.ts`; a faile
 
 ## Sections that exist because an instrument died quietly
 
-Two sections judge whether another instrument is still alive, rather than
-reporting its output. Both were added after that instrument's silence read as
+Three sections judge whether another instrument is still alive, rather than
+reporting its output. Each was added after that instrument's silence read as
 good news:
 
 - **Verification** — a dying verify pass used to read as a quiet week twice
@@ -26,6 +26,17 @@ good news:
   whether the sweep has run since it was last DUE rather than how long ago it
   ran, because this email is composed minutes after the workflow it watches —
   judged on elapsed time the first dead Monday reads green.
+
+- **PC runner** (7 Dec 2026, retro A7) — verify and research moved to
+  scheduled tasks on Taren's PC in November, where a skipped run leaves no red
+  tile anywhere. Thanksgiving's Thursday verify never ran and nothing noticed.
+  `judgeRunner` alerts when the newest `verified_at` is 5+ days old (healthy
+  maximum is Thursday→Monday, 4) or the newest research run started 8+ days
+  ago. Local research runs now record the queue's `generatedAt` as their
+  start, so their duration is real rather than "0s".
+
+The Engagement section leads with **ticket clicks** (crawlers don't make them)
+and adds **event-page arrivals from our email** (retro A1).
 
 The rule both follow is the vendor tiles' rule: **"we could not tell" is never
 green.** A failed read, a null measurement and an `unknown` verdict all alert.

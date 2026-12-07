@@ -7,6 +7,7 @@ import { EventDayCard } from "@/components/EventDayCard";
 import { TopBar } from "@/components/TopBar";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SubscribeBand } from "@/components/SubscribeBand";
+import { SUBSCRIBE_HOOKS } from "@/lib/editorial";
 import { dayItemListJsonLd, jsonLdSafe } from "@/lib/seo/event-jsonld";
 import { SITE_URL } from "@/lib/seo/site";
 import { isValidDayKey, longDate, adjacentDayKeys } from "@/lib/event-view";
@@ -111,6 +112,17 @@ export default async function DayPage({
             </a>
           </nav>
         </div>
+
+        {/* A4 — the /this-week opening: say there is an email, jump to its box
+            (the one band, at the foot of the page). Only over a real list. */}
+        {(events.length > 0 || alsoRunning.total > 0) && (
+          <p className="page-intro">
+            {SUBSCRIBE_HOOKS.day.lead}{" "}
+            <a className="page-intro-cta" href="#subscribe-band-title">
+              {SUBSCRIBE_HOOKS.day.cta}
+            </a>
+          </p>
+        )}
 
         {events.length > 0 && (
           <section className="day-list">

@@ -262,6 +262,14 @@ export interface OpsInputs {
    *  a failed read of LAST week's numbers degrades to "first report" / an
    *  omitted line instead of rendering this week's section unavailable. */
   errors: Record<string, string>;
+  /** A1 (Dec 2026 retro) — event-page arrivals from our own email in the last
+   *  7 days (referrer_stats host "email"). Null when the read failed; absent
+   *  where it is not gathered. */
+  emailArrivals7?: number | null;
+  /** A7 (Dec 2026 retro) — the PC runner. Whole days since anything was last
+   *  verified and since the newest research run started. Null on a side means
+   *  none recorded. Absent where it is not gathered. */
+  runner?: { verifyDays: number | null; researchDays: number | null };
 }
 
 /** A tappable decision rendered as a button in the HTML email. */
@@ -302,6 +310,46 @@ const SECTION_KEYS = [
 /** A listing report older than this is an alert: the whole point of the channel
  *  is that a cancelled event comes down quickly. */
 export const STALE_REPORT_DAYS = 3;
+
+/**
+ * A7 — the PC runner fails silently, so its age is judged here.
+ *
+ * Verify runs Monday and Thursday, so the longest healthy gap is Thursday to
+ * Monday, 4 days. 5 catches ONE missed pass (Thanksgiving's Thursday read 7
+ * by the next Monday evening) without crying wolf on a normal week.
+ * Research runs Sunday; this report runs Monday, so a healthy week reads about
+ * 1 day and a skipped Sunday reads 8.
+ */
+export const RUNNER_STALE = { verifyDays: 5, researchDays: 8 } as const;
+
+export function judgeRunner(r: { verifyDays: number | null; researchDays: number | null }): {
+  lines: string[];
+  alert: boolean;
+} {
+  const lines: string[] = [];
+  let alert = false;
+  const age = (d: number) =>
+    d < 1 ? "less than a day ago" : `${Math.floor(d)} day${Math.floor(d) === 1 ? "" : "s"} ago`;
+  if (r.verifyDays === null || !Number.isFinite(r.verifyDays)) {
+    lines.push("⚠️ no verify pass has ever stamped a listing");
+    alert = true;
+  } else if (r.verifyDays >= RUNNER_STALE.verifyDays) {
+    lines.push(`⚠️ last verify pass ${age(r.verifyDays)} — it runs Monday and Thursday on the PC, so at least one was skipped`);
+    alert = true;
+  } else {
+    lines.push(`last verify pass ${age(r.verifyDays)}`);
+  }
+  if (r.researchDays === null || !Number.isFinite(r.researchDays)) {
+    lines.push("⚠️ no research run recorded");
+    alert = true;
+  } else if (r.researchDays >= RUNNER_STALE.researchDays) {
+    lines.push(`⚠️ last research run started ${age(r.researchDays)} — Sunday's run on the PC was skipped`);
+    alert = true;
+  } else {
+    lines.push(`last research run started ${age(r.researchDays)}`);
+  }
+  return { lines, alert };
+}
 
 /** A digest older than this means a Thursday send was missed. The digest goes out
  *  Thursday and this report runs Monday, so a healthy week reads 4 days and a
@@ -680,6 +728,15 @@ export function buildSections(inputs: OpsInputs, now: Date = new Date()): OpsSec
     out.push({ title: "Verification", lines, alert });
   }
 
+  // 3a — The PC runner (A7). Verify and research run as scheduled tasks on
+  // Taren's PC since Nov 2026; a skipped run there leaves no red tile anywhere.
+  if (err("runner")) {
+    out.push({ title: "PC runner", lines: unavailable(err("runner")), alert: true });
+  } else if (inputs.runner) {
+    const v = judgeRunner(inputs.runner);
+    out.push({ title: "PC runner", lines: v.lines, alert: v.alert });
+  }
+
   // 3b — Source check. Its own section rather than a line under Verification:
   // the two fail independently (the verify pass runs twice a week from two
   // different workflows; the sweep is the last step of a third), and a dead
@@ -711,12 +768,18 @@ export function buildSections(inputs: OpsInputs, now: Date = new Date()): OpsSec
     } else {
       const t = inputs.engagement.totals;
       const p = inputs.prevTotals;
+      // A2 (Dec 2026 retro) — ticket clicks lead: a crawler that runs
+      // JavaScript inflated views for days at a time and never clicks a ticket.
       lines = [
-        `views ${t.view} (${wowLabel(t.view, p?.view ?? null)}) · ticket clicks ${t.ticket_click} (${wowLabel(t.ticket_click, p?.ticket_click ?? null)})`,
+        `ticket clicks ${t.ticket_click} (${wowLabel(t.ticket_click, p?.ticket_click ?? null)}) · views ${t.view} (${wowLabel(t.view, p?.view ?? null)})`,
         `saves ${t.save} (${wowLabel(t.save, p?.save ?? null)}) · calendar adds ${t.calendar} (${wowLabel(t.calendar, p?.calendar ?? null)})`,
       ];
       const top = inputs.engagement.top[0];
       if (top) lines.push(`most viewed: ${top.title}`);
+      // A1 — arrivals from our own email. Unreadable says so; absent is silent.
+      if (err("email_arrivals")) lines.push("email arrivals: unreadable this week");
+      else if (typeof inputs.emailArrivals7 === "number")
+        lines.push(`${inputs.emailArrivals7} event-page arrivals from our email`);
       // The WoW numbers became honest on 3 Nov 2026 and still escalated
       // nothing, so a halved week printed in black. Neither of these has ever
       // fallen 4 weeks running in the stored history — see DECLINE.

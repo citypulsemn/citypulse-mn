@@ -24,6 +24,7 @@ import { flagProblem } from "../lib/cli-flags";
 import {
   buildResearchQueue,
   replyIsReadable,
+  researchStartedAt,
   type ResearchTask,
 } from "../lib/research-queue";
 import { CATEGORY_KEYS } from "../lib/categories";
@@ -176,7 +177,9 @@ async function main() {
   let runId: number | undefined;
   if (sql && !dryRun) {
     const rows = await sql<{ id: number }[]>`
-      insert into pipeline_runs (started_at, ok) values (now(), false) returning id
+      insert into pipeline_runs (started_at, ok)
+      values (${researchStartedAt(answers?.queue.generatedAt, new Date()).toISOString()}::text::timestamptz, false)
+      returning id
     `;
     runId = rows[0]?.id;
   }

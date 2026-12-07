@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { BeaconAction } from "@/lib/stats";
+import { beaconArrival } from "@/lib/referrers";
 
 /**
  * Fires one first-party stat beacon on mount (roadmap 5.1). Rendered by the
@@ -30,16 +31,27 @@ export function sendStat(eventId: string, action: BeaconAction): void {
   // page: document.referrer can carry a query string holding someone search
   // terms or a session id, and that must never reach our logs, our
   // infrastructure or our database. The server validates it again anyway.
-  const ref = action === "view" ? referrerHost() : undefined;
+  //
+  // A2 (Dec 2026 retro) — a browser that says it is automated is not a reader.
+  // A JavaScript-running crawler inflated views several days a month (views ~=
+  // listings viewed, no ticket clicks). Only VIEWS are skipped.
+  if (action === "view" && isAutomated()) return;
+  // A1: an email link's view reports "email" instead (see beaconArrival).
+  const ref = action === "view" ? arrival() : undefined;
   postBeacon(JSON.stringify(ref === undefined ? { id: eventId, action } : { id: eventId, action, ref }));
 }
 
-/** document.referrer reduced to a bare hostname, or "" when there is none. */
-function referrerHost(): string {
+function isAutomated(): boolean {
   try {
-    const r = document.referrer;
-    if (!r) return "";
-    return new URL(r).hostname;
+    return navigator.webdriver === true;
+  } catch {
+    return false;
+  }
+}
+
+function arrival(): string {
+  try {
+    return beaconArrival(window.location.search, document.referrer);
   } catch {
     return "";
   }

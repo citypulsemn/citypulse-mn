@@ -41,6 +41,15 @@ happens after the reader is already here; counting their referrer would count
 one arrival several times and flatter whichever source sends the most engaged
 people.
 
+**Two Dec 2026 changes (retro A1, A2).** A view whose URL carries
+`utm_medium=digest` or `=forward` (every link in our email) reports the
+fixed word `email` instead of a hostname, because mail apps usually send no
+referrer and those arrivals counted as `direct`. `beaconArrival` in
+`lib/referrers.ts` decides it; `normalizeReferrer` stores it; Growth labels it
+"Our email". And no view is sent at all when `navigator.webdriver` is true: a
+JavaScript-running crawler had been inflating views for days at a time
+(views ≈ listings viewed, no ticket clicks). Ticket clicks are untouched.
+
 **Unique visitors are deliberately absent.** Counting them needs a per-person
 identifier, which is a different promise to readers than the one this page and
 the privacy policy make. Vercel Analytics is mounted site-wide and has them;

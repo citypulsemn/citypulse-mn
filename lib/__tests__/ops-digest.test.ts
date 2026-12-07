@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { composeOpsDigest, judgeVerification, buildSections, parseStoredTotals, pickBaseline, baselineSeries, declineReason, wowLabel, deltaTag, isStampede, stampedeReason, recentBaseline, PIPELINE_STAMPEDE, STALE_REPORT_DAYS, DIGEST_STALE_DAYS, BASELINE_MIN_AGE_HOURS, DECLINE, BASELINE_READ_ROWS, type OpsInputs, type PipelineRow } from "../ops-digest";
+import { composeOpsDigest, judgeVerification, judgeRunner, RUNNER_STALE, buildSections, parseStoredTotals, pickBaseline, baselineSeries, declineReason, wowLabel, deltaTag, isStampede, stampedeReason, recentBaseline, PIPELINE_STAMPEDE, STALE_REPORT_DAYS, DIGEST_STALE_DAYS, BASELINE_MIN_AGE_HOURS, DECLINE, BASELINE_READ_ROWS, type OpsInputs, type PipelineRow } from "../ops-digest";
 
 const NOW = new Date("2026-07-20T15:30:00Z"); // a Monday, 10:30am Chicago
 
@@ -1432,5 +1432,66 @@ describe("Source check section — the alarm lands where it gets read", () => {
     const { html, text } = composeOpsDigest(healthy(), NOW);
     expect(text).toContain("Source check");
     expect(html).toContain("Source check");
+  });
+});
+
+describe("A7 — the PC runner fails loudly (Dec 2026 retro)", () => {
+  const NOW_A7 = new Date("2026-12-07T14:00:00Z");
+  const section = (i: OpsInputs) => buildSections(i, NOW_A7).find((s) => s.title === "PC runner");
+
+  it("a healthy Monday is quiet: Thursday verify, Sunday research", () => {
+    const v = judgeRunner({ verifyDays: 4.1, researchDays: 0.9 });
+    expect(v.alert).toBe(false);
+    expect(v.lines).toEqual(["last verify pass 4 days ago", "last research run started less than a day ago"]);
+  });
+
+  it("one skipped verify pass alerts at the boundary, not before", () => {
+    expect(judgeRunner({ verifyDays: RUNNER_STALE.verifyDays - 0.01, researchDays: 1 }).alert).toBe(false);
+    const v = judgeRunner({ verifyDays: RUNNER_STALE.verifyDays, researchDays: 1 });
+    expect(v.alert).toBe(true);
+    expect(v.lines[0]).toContain("at least one was skipped");
+  });
+
+  it("a skipped Sunday research alerts at 8 days", () => {
+    expect(judgeRunner({ verifyDays: 1, researchDays: 7.9 }).alert).toBe(false);
+    const v = judgeRunner({ verifyDays: 1, researchDays: 8 });
+    expect(v.alert).toBe(true);
+    expect(v.lines[1]).toContain("Sunday's run on the PC was skipped");
+  });
+
+  it("nothing recorded is an alert, never a quiet green", () => {
+    expect(judgeRunner({ verifyDays: null, researchDays: null })).toEqual({
+      alert: true,
+      lines: ["⚠️ no verify pass has ever stamped a listing", "⚠️ no research run recorded"],
+    });
+    expect(judgeRunner({ verifyDays: NaN, researchDays: 1 }).alert).toBe(true);
+  });
+
+  it("renders its own section, unavailable on a failed read, absent when not gathered", () => {
+    expect(section(healthy())).toBeUndefined();
+    expect(section(healthy({ runner: { verifyDays: 7, researchDays: 1 } }))!.alert).toBe(true);
+    const broken = section(healthy({ errors: { runner: "timeout" } }))!;
+    expect(broken.alert).toBe(true);
+    expect(broken.lines.join(" ")).toContain("timeout");
+  });
+});
+
+describe("A1/A2 — the engagement line (Dec 2026 retro)", () => {
+  const eng = (i: OpsInputs) => buildSections(i, new Date("2026-12-07T14:00:00Z")).find((s) => s.title === "Engagement (7d)")!;
+
+  it("leads with ticket clicks, which crawlers don't make", () => {
+    expect(eng(healthy()).lines[0]).toMatch(/^ticket clicks 38 .* · views 412 /);
+  });
+
+  it("counts arrivals from our email, including zero", () => {
+    expect(eng(healthy({ emailArrivals7: 17 })).lines).toContain("17 event-page arrivals from our email");
+    expect(eng(healthy({ emailArrivals7: 0 })).lines).toContain("0 event-page arrivals from our email");
+  });
+
+  it("says unreadable instead of printing a zero, and is silent when not gathered", () => {
+    const broken = eng(healthy({ emailArrivals7: null, errors: { email_arrivals: "timeout" } }));
+    expect(broken.lines).toContain("email arrivals: unreadable this week");
+    expect(broken.lines.join(" ")).not.toContain("0 event-page arrivals");
+    expect(eng(healthy()).lines.join(" ")).not.toContain("email");
   });
 });
