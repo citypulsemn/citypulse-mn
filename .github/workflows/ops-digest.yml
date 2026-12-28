@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Dry run (compose + log, do not send)"
+        description: "Dry run (compose only: nothing is sent, and the text is not logged)"
         type: boolean
         default: false
 

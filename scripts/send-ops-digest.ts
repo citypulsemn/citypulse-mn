@@ -13,7 +13,7 @@ import { composeOpsDigest } from "../lib/ops-digest";
 // The gather moved to lib/ so /admin/ops can render the same inputs through
 // the same formatter. One gatherer, one formatter, no drift.
 import { gatherOpsInputs } from "../lib/ops-inputs";
-import { redactActionTokens } from "../lib/report-token";
+import { isCi } from "../lib/env";
 
 const dryRun = process.argv.includes("--dry-run");
 async function main() {
@@ -21,7 +21,9 @@ async function main() {
   const { subject, html, text } = composeOpsDigest(inputs, new Date());
 
   console.log(`[ops-digest] ${subject}`);
-  console.log(redactActionTokens(text)); // public log: never print a working link
+  // The repo is public, so its Actions logs are too. The email holds readers'
+  // comments and signed takedown links: print it on a laptop, never in CI.
+  if (!isCi()) console.log(text);
 
   if (dryRun) {
     console.log("[ops-digest] dry run — not sending, not recording");

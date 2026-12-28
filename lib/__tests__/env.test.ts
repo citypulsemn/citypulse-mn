@@ -1,7 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { redactActionTokens, reportActionUrl, putBackUrl } from "../report-token";
 import { envValue, envOr, envRequired, isCi } from "../env";
 
 const ROOT = join(__dirname, "..", "..");
@@ -101,17 +100,11 @@ describe("the ops email's one-tap buttons", () => {
     expect(wf).toMatch(/^\s+REPORT_ACTION_SECRET: \$\{\{ secrets\.REPORT_ACTION_SECRET \}\}\s*$/m);
   });
 
-  it("never prints a working link to the public Actions log", () => {
-    const urls = [reportActionUrl("https://x", "1", "delete", "s"), putBackUrl("https://x", "2", "s")];
-    for (const u of urls) {
-      const token = new URL(u).searchParams.get("t")!;
-      const out = redactActionTokens(`  Take it down: ${u}\n`);
-      expect(out).not.toContain(token);
-      expect(out).toContain("&t=[hidden]\n");
-    }
+  it("the email's text never reaches the public Actions log", () => {
+    // It carries readers' comments and signed takedown links.
     const sender = readFileSync(join(ROOT, "scripts/send-ops-digest.ts"), "utf8");
-    expect(sender).toContain("console.log(redactActionTokens(text))");
-    expect(sender).not.toMatch(/console\.log\((text|html)\)/);
+    const prints = sender.split("\n").filter((l) => /console\.\w+\(.*\b(text|html|inputs)\b(?!\()/.test(l));
+    expect(prints).toEqual(["  if (!isCi()) console.log(text);"]);
   });
 });
 
