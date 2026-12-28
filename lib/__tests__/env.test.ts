@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { redactActionTokens, reportActionUrl, putBackUrl } from "../report-token";
 import { envValue, envOr, envRequired, isCi } from "../env";
 
 const ROOT = join(__dirname, "..", "..");
@@ -98,6 +99,19 @@ describe("the ops email's one-tap buttons", () => {
     // with the dev placeholder and refused by the live site.
     const wf = readFileSync(join(ROOT, ".github/workflows/ops-digest.yml"), "utf8");
     expect(wf).toMatch(/^\s+REPORT_ACTION_SECRET: \$\{\{ secrets\.REPORT_ACTION_SECRET \}\}\s*$/m);
+  });
+
+  it("never prints a working link to the public Actions log", () => {
+    const urls = [reportActionUrl("https://x", "1", "delete", "s"), putBackUrl("https://x", "2", "s")];
+    for (const u of urls) {
+      const token = new URL(u).searchParams.get("t")!;
+      const out = redactActionTokens(`  Take it down: ${u}\n`);
+      expect(out).not.toContain(token);
+      expect(out).toContain("&t=[hidden]\n");
+    }
+    const sender = readFileSync(join(ROOT, "scripts/send-ops-digest.ts"), "utf8");
+    expect(sender).toContain("console.log(redactActionTokens(text))");
+    expect(sender).not.toMatch(/console\.log\((text|html)\)/);
   });
 });
 

@@ -131,3 +131,9 @@ export function putBackUrl(siteUrl: string, id: string, secret: string): string 
   const base = siteUrl.replace(/\/+$/, "");
   return `${base}/event-action?id=${encodeURIComponent(id)}&t=${makePutBackToken(id, secret)}`;
 }
+
+/** For logs only. The repo is public, so its Actions logs are too, and a signed
+ *  link printed there would let any reader take a listing down. */
+export function redactActionTokens(text: string): string {
+  return text.replace(/([?&]t=)[\w-]+/g, "$1[hidden]");
+}
