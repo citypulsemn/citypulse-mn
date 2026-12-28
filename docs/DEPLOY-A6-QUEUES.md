@@ -40,8 +40,10 @@ button on that page republishes the listing and stamps it checked, so the next
 pass doesn't hide it again. The link is signed. It refuses any listing this
 rule did not hide, so it can't publish a draft held back for another reason.
 
-The buttons work from the Monday email because that runs in GitHub Actions,
-which has `UNSUBSCRIBE_SECRET`. The hiding itself runs on the PC runner and
+**Corrected 28 Dec 2026:** the buttons did not work as shipped. The Monday email
+runs in GitHub Actions, but `ops-digest.yml` never passed a signing secret to the
+job. It now passes `REPORT_ACTION_SECRET`, which must hold the same value in
+GitHub, Vercel and the PC runner's `.env.local`. The hiding itself runs on the PC runner and
 needs only the database.
 
 **3. A route back for hidden drafts** (`/admin`).

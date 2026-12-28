@@ -92,6 +92,15 @@ describe("no `?? process.env` fallbacks survive", () => {
   });
 });
 
+describe("the ops email's one-tap buttons", () => {
+  it("the workflow passes the secret that signs them", () => {
+    // Found 28 Dec 2026: the job never received it, so every button was signed
+    // with the dev placeholder and refused by the live site.
+    const wf = readFileSync(join(ROOT, ".github/workflows/ops-digest.yml"), "utf8");
+    expect(wf).toMatch(/^\s+REPORT_ACTION_SECRET: \$\{\{ secrets\.REPORT_ACTION_SECRET \}\}\s*$/m);
+  });
+});
+
 describe("isCi", () => {
   const saved = { gh: process.env.GITHUB_ACTIONS, ci: process.env.CI };
   const set = (k: "GITHUB_ACTIONS" | "CI", v: string | undefined) => {

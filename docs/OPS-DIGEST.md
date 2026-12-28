@@ -49,4 +49,4 @@ green.** A failed read, a null measurement and an `unknown` verdict all alert.
 - `.github/workflows/ops-digest.yml` — `workflow_run` on "Weekly Event Research" **completed** (success OR failure — the cockpit reports especially when the news is bad) + manual dispatch with dry-run.
 - `npm run ops-digest -- --dry-run` — compose and print without sending.
 
-New env: `OPS_DIGEST_TO` (GitHub Actions secret). Reuses `DATABASE_URL`, `RESEND_API_KEY`, `DIGEST_FROM`.
+New env: `OPS_DIGEST_TO` (GitHub Actions secret). Reuses `DATABASE_URL`, `RESEND_API_KEY`, `DIGEST_FROM`, and `REPORT_ACTION_SECRET`, which signs the one-tap buttons and must match the value in Vercel.
