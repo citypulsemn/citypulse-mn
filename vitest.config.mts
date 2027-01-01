@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 /**
@@ -23,6 +24,8 @@ import { defineConfig } from "vitest/config";
  * Keep the upstream defaults and add `.claude` and `.next`.
  */
 export default defineConfig({
+  // The same "@/" the app uses, so a test can import a route.
+  resolve: { alias: { "@": fileURLToPath(new URL(".", import.meta.url)).replace(/[\\/]$/, "") } },
   test: {
     exclude: [
       "**/node_modules/**",

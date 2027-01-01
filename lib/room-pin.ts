@@ -58,14 +58,22 @@ export async function knownRoomAddress(venue: string): Promise<string> {
   return found;
 }
 
+/**
+ * `exact` is for a listing a person is about to publish. A room already known is
+ * used as it is, but a new one needs its numbered street address matched: Mapbox
+ * answers a bare venue name with a guess ("Target Center" came back in the south
+ * suburbs), and there is someone to ask. Nothing is remembered in this mode either,
+ * because the next try may carry a corrected address.
+ */
 export async function roomPin(
   venue: string,
   address: string,
   city = "",
+  exact = false,
 ): Promise<GeoResult | null> {
   const key = roomKey(venue);
-  if (!key) return geocode(address, city);
-  if (memo.has(key)) return memo.get(key)!;
+  if (!key) return geocode(address, city, "MN", exact);
+  if (!exact && memo.has(key)) return memo.get(key)!;
 
   // A stored pin wins over anything a geocoder would say now. That is the point:
   // the room's location does not depend on how this week's agent typed it.
@@ -89,11 +97,14 @@ export async function roomPin(
   // A room already on the calendar has coordinates, which beat one geocoder's
   // opinion of its name. Importers write pins straight onto rows, so a room can be
   // well pinned with nothing in venue_coords: 7th St Entry was, on 6 Nov 2026.
+  // 44.9778,-93.265 is skipped: it is what submissions got when their lookup failed,
+  // until Jan 2027, and archived rows still hold it. Six events copied it that way.
   if (sql) {
     try {
       const [seen] = await sql<{ lat: number; lng: number }[]>`
         select lat::float as lat, lng::float as lng from events
         where venue = ${venue} and lat is not null and lng is not null and not (lat = 0 and lng = 0)
+          and not (abs(lat - 44.9778) < 0.00001 and abs(lng + 93.265) < 0.00001)
         group by lat, lng order by count(*) desc limit 1
       `;
       if (seen) {
@@ -114,9 +125,9 @@ export async function roomPin(
   // Unknown room. Try the address, then the venue NAME — a name often resolves
   // when a mangled address does not, and a null here used to mean the listing
   // was dropped entirely (run-pipeline.ts "no geocode, skipping").
-  let hit = await geocode(address, city);
-  if (!hit && venue.trim()) hit = await geocode(venue, city);
-  memo.set(key, hit);
+  let hit = await geocode(address, city, "MN", exact);
+  if (!hit && !exact && venue.trim()) hit = await geocode(venue, city);
+  if (!exact) memo.set(key, hit);
 
   if (hit && sql) {
     try {

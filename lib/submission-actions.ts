@@ -1,9 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { assertAdmin, logAudit } from "./admin";
 import { markSubmissionReviewed } from "./submissions";
 import { publishSubmission } from "./submission-publish";
+import { submissionActionUrl, reportActionSecret, type SubmissionAction } from "./report-token";
+
+/** The address matched nothing: ask for a better one, on the page the email uses. */
+function askForAddress(id: string, action: SubmissionAction): never {
+  redirect(`${submissionActionUrl("", id, action, reportActionSecret())}&from=admin&place=1`);
+}
 
 /**
  * Approve from the admin screen, WITH the check's corrections applied.
@@ -20,6 +27,7 @@ export async function approveSubmission(formData: FormData) {
   const id = String(formData.get("id"));
 
   const result = await publishSubmission(id, { applyCorrections: true, via: "admin" });
+  if (!result.ok && result.reason === "no-pin") askForAddress(id, "publish-corrected");
   if (!result.ok) return; // already decided, gone, or the write failed — card stays
 
   await logAudit("approve_submission", id, {
@@ -37,6 +45,7 @@ export async function approveSubmissionAsSent(formData: FormData) {
   const id = String(formData.get("id"));
 
   const result = await publishSubmission(id, { applyCorrections: false, via: "admin:as-sent" });
+  if (!result.ok && result.reason === "no-pin") askForAddress(id, "publish-as-sent");
   if (!result.ok) return;
 
   await logAudit("approve_submission", id, { title: result.title, corrections: [] });

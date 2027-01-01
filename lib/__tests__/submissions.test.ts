@@ -4,7 +4,6 @@ import {
   submissionToDbEvent,
   normalizeUrl,
   endLocal,
-  METRO_CENTER,
   type SubmissionInput,
   type SubmissionEventFields,
 } from "../submissions";
@@ -153,6 +152,7 @@ describe("endLocal", () => {
 });
 
 describe("submissionToDbEvent", () => {
+  const HERE = { lat: 44.94, lng: -93.25 };
   const sub: SubmissionEventFields = {
     title: "Powderhorn Art Fair",
     category: "arts",
@@ -178,13 +178,7 @@ describe("submissionToDbEvent", () => {
     expect(ev.event_key).toMatch(/^[0-9a-f]{32}$/);
   });
 
-  it("falls back to the metro center when geocoding fails", () => {
-    const ev = submissionToDbEvent(sub, null);
-    expect(ev.lat).toBe(METRO_CENTER.lat);
-    expect(ev.lng).toBe(METRO_CENTER.lng);
-  });
-
   it("produces a stable event_key for the same submission", () => {
-    expect(submissionToDbEvent(sub, null).event_key).toBe(submissionToDbEvent(sub, null).event_key);
+    expect(submissionToDbEvent(sub, HERE).event_key).toBe(submissionToDbEvent(sub, HERE).event_key);
   });
 });

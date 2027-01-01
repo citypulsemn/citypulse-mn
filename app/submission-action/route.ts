@@ -6,9 +6,9 @@ import {
   isSubmissionAction,
   type SubmissionAction,
 } from "@/lib/report-token";
-import { publishSubmission, rejectSubmission } from "@/lib/submission-publish";
+import { publishSubmission, rejectSubmission, type Place } from "@/lib/submission-publish";
 import { getSubmissionForDecision } from "@/lib/submissions";
-import { describeCorrections, realCorrections, type SubmissionCorrections } from "@/lib/submission-check";
+import { correctedSubmission, describeCorrections, realCorrections, type SubmissionCorrections } from "@/lib/submission-check";
 
 /**
  * One-tap submission decisions from the inbox email.
@@ -56,6 +56,10 @@ export async function GET(req: Request): Promise<Response> {
   // trusting. The corrections are the check's proposal and nothing more.
   const proposed = (sub.check_corrections ?? {}) as SubmissionCorrections;
   const corrections = realCorrections(sub, proposed);
+  if (action !== "reject" && new URL(req.url).searchParams.get("place") === "1") {
+    const s = action === "publish-corrected" ? correctedSubmission({ ...sub }, corrections) : sub;
+    return addressPage(req, sub.title, sub.venue, { address: s.address, city: s.city });
+  }
   const lines = action === "publish-corrected" ? describeCorrections(sub, corrections) : [];
   const detail =
     action === "reject"
@@ -86,11 +90,21 @@ export async function POST(req: Request): Promise<Response> {
     return page(400, "Link expired", "<p>That link isn't valid any more. Open the submission in Admin instead.</p>");
   }
 
+  // Only the address form sends a body; the plain buttons post an empty one.
+  const form = await req.formData().catch(() => null);
+  const typed = (k: string) => String(form?.get(k) ?? "").trim().slice(0, 200);
+  const place = typed("address") ? { address: typed("address"), city: typed("city") } : undefined;
+  const via = new URL(req.url).searchParams.get("from") === "admin" ? "admin" : "email";
+
   const result =
     action === "reject"
-      ? await rejectSubmission(id, { via: "email" })
-      : await publishSubmission(id, { applyCorrections: action === "publish-corrected", via: "email" });
+      ? await rejectSubmission(id, { via })
+      : await publishSubmission(id, { applyCorrections: action === "publish-corrected", via, place });
 
+  if (!result.ok && result.reason === "no-pin") {
+    const sub = await getSubmissionForDecision(id);
+    return addressPage(req, sub?.title ?? "", sub?.venue ?? "", result.place);
+  }
   if (!result.ok) {
     const why =
       result.reason === "already-decided"
@@ -108,6 +122,25 @@ export async function POST(req: Request): Promise<Response> {
         ? `Published with ${result.corrected.length} correction(s): ${result.corrected.join(", ")}.`
         : "Published as submitted.";
   return page(200, "Done", `<p><strong>${esc(result.title)}</strong></p><p>${esc(done)}</p>`);
+}
+
+/** Nothing is published until an address matches, so this asks for one. */
+function addressPage(req: Request, title: string, venue: string, place: Place): Response {
+  const url = new URL(req.url);
+  const input =
+    "display:block;width:100%;box-sizing:border-box;margin:6px 0 16px;padding:11px 12px;border-radius:8px;border:1px solid #3a4763;background:#131d33;color:#e8edf7;font:16px/1.45 system-ui,sans-serif;";
+  return page(
+    200,
+    "Check the address",
+    `<p style="margin:0 0 6px;"><strong>${esc(title)}</strong><br><span style="color:#9aa3b5;">${esc(venue)}</span></p>
+     <p role="alert">${place.address ? "We couldn't match this address on the map" : "This submission has no street address"}, so <strong>nothing has been published</strong>. Enter the house number, street and city.</p>
+     <form method="post" action="${esc(url.pathname + url.search)}">
+       <label>Address<input name="address" type="text" required value="${esc(place.address)}" style="${input}"></label>
+       <label>City<input name="city" type="text" required value="${esc(place.city)}" style="${input}"></label>
+       <button type="submit" style="${BTN_OK}">Publish with this address</button>
+     </form>
+     <p style="font-size:12.5px;color:#9aa3b5;margin-top:18px;">If the address is already right, the map service may be down. The submission stays in the queue, so you can try again later.</p>`,
+  );
 }
 
 const BTN_OK =

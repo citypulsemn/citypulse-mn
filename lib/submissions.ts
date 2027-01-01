@@ -15,8 +15,6 @@ import type { GeoResult } from "./geocode";
 
 const VALID_CATEGORIES = new Set(Object.keys(CATEGORIES));
 const MAX_FUTURE_DAYS = 400;
-// Fallback when geocoding is unavailable — downtown Minneapolis.
-export const METRO_CENTER: GeoResult = { lat: 44.9778, lng: -93.265 };
 
 export interface SubmissionInput {
   title: string;
@@ -173,10 +171,9 @@ export interface SubmissionEventFields {
 }
 
 /** Pure: map an approved submission (+ geocode) to a publishable event row. */
-export function submissionToDbEvent(sub: SubmissionEventFields, geo: GeoResult | null): DbEventInput {
+export function submissionToDbEvent(sub: SubmissionEventFields, geo: GeoResult): DbEventInput {
   const startISO = toIsoWithOffset(sub.start_local);
   const endISO = sub.end_local ? toIsoWithOffset(sub.end_local) : null;
-  const coords = geo ?? METRO_CENTER;
   const priceTier: PriceTier = normalizeTier(sub.price);
   // Roadmap 4.1 — trust the event's content over the submitter's dropdown pick,
   // the same way the pipeline no longer trusts the finding agent's guess.
@@ -193,8 +190,8 @@ export function submissionToDbEvent(sub: SubmissionEventFields, geo: GeoResult |
     venue: sub.venue,
     address: sub.address,
     city: sub.city,
-    lat: coords.lat,
-    lng: coords.lng,
+    lat: geo.lat,
+    lng: geo.lng,
     start_at: startISO,
     end_at: endISO,
     price: sub.price,

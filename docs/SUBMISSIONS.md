@@ -7,7 +7,7 @@ Roadmap 3.2. A public **Submit an event** form lets the community and organizers
 1. Someone fills out `/submit` (title, category, date/time, venue, city, optional address, price, link, description, and an optional contact email).
 2. The `submitEventAction` server action validates (honeypot + `validateSubmission`) and inserts into `event_submissions` through the owner connection.
 3. In **Admin → Submissions**, each pending item shows its details with **Approve & publish** / **Reject**.
-4. **Approve** geocodes the venue/address (`lib/geocode`, falling back to downtown Minneapolis), builds a real event via the shared `submissionToDbEvent` mapper — correct Central→UTC instant (`toIsoWithOffset`), dedup `event_key` (`computeEventKey`), price tier (`normalizeTier`) — and upserts it (`upsertEvents`, status `published`). The submission is marked approved and audited.
+4. **Approve** geocodes the venue/address (a venue already on the calendar keeps its pin; a new one needs an exact street address match, and without one nothing is published and the page asks for a better address), builds a real event via the shared `submissionToDbEvent` mapper — correct Central→UTC instant (`toIsoWithOffset`), dedup `event_key` (`computeEventKey`), price tier (`normalizeTier`) — and upserts it (`upsertEvents`, status `published`). The submission is marked approved and audited.
 5. **Reject** marks it rejected with an optional internal note.
 
 ## Pieces
@@ -26,5 +26,5 @@ Roadmap 3.2. A public **Submit an event** form lets the community and organizers
 
 ## Notes
 
-- Approved events get a map pin from geocoding; if geocoding is unavailable (no Mapbox token), they default to the metro center and can be nudged later with the event editor (1.5).
+- **No pin, no listing.** Until Jan 2027 a failed lookup published the event at downtown Minneapolis without saying so, and 19 live events ended up there. Now the submission stays pending and you are asked for the address, from the email and from Admin.
 - The form is linked from the site footer and listed in the sitemap.
