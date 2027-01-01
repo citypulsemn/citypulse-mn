@@ -17,11 +17,11 @@ import { envOr } from "./env";
  * filter.
  */
 
-export const REPORT_ACTIONS = ["delete", "keep"] as const;
+export const REPORT_ACTIONS = ["delete", "keep", "edit"] as const;
 export type ReportAction = (typeof REPORT_ACTIONS)[number];
 
 export function isReportAction(v: unknown): v is ReportAction {
-  return v === "delete" || v === "keep";
+  return typeof v === "string" && (REPORT_ACTIONS as readonly string[]).includes(v);
 }
 
 /**

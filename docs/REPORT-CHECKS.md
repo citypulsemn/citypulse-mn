@@ -79,8 +79,11 @@ whether it was right.
 
 ### 3. You can settle it from the email in one tap
 
-Every report block carries **Take it down** and **Keep it**.
+Every report block carries **Fix it**, **Take it down** and **Keep it**.
 
+- *Fix it* opens a form holding the listing's current details. Saving corrects the
+  listing and closes the report as `edited` (`lib/report-edit.ts`). It is the
+  suggested answer when a "wrong details" report turns out to be true.
 - *Take it down* hides the listing (`status = 'draft'`) and closes the report as
   actioned. **Nothing is ever deleted** — Admin → Events puts it back.
 - *Keep it* closes the report as declined and leaves the listing alone.
@@ -98,7 +101,7 @@ fire on delivery and take events off the site by itself.
 So:
 
 - **GET changes nothing.** It renders a confirmation page.
-- **POST applies the decision**, from a form on that page.
+- **POST applies the decision or the edit**, from a form on that page.
 
 One extra tap, and no listing is ever taken down by a spam filter. Verified
 against a running server: five GETs against a valid takedown link left the

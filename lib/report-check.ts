@@ -26,7 +26,7 @@ export const CHECK_VERDICTS = ["supported", "contradicted", "unclear", "error"] 
 export type CheckVerdict = (typeof CHECK_VERDICTS)[number];
 
 /** What the operator should probably do. Advice for the email, never applied. */
-export type Recommendation = "take-it-down" | "keep-it" | "needs-a-human";
+export type Recommendation = "take-it-down" | "fix-it" | "keep-it" | "needs-a-human";
 
 export interface ReportCheckInput {
   reportId: string;
@@ -60,11 +60,14 @@ export interface ReportCheckResult {
  * cannot be found is not evidence that an event is fake — that is the same
  * asymmetry `lib/verify.ts` enforces for cancellations, and for the same reason:
  * a false removal deletes a real event and nobody ever reports THAT.
+ *
+ * `kind` is what the reader said was wrong. A true "wrong details" report is a
+ * listing to correct, not one to hide.
  */
-export function recommendationFor(v: CheckVerdict): Recommendation {
+export function recommendationFor(v: CheckVerdict, kind?: string): Recommendation {
   switch (v) {
     case "supported":
-      return "take-it-down";
+      return kind === "wrong_details" ? "fix-it" : "take-it-down";
     case "contradicted":
       return "keep-it";
     case "unclear":

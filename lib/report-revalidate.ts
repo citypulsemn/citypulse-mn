@@ -15,12 +15,12 @@ import { EVENTS_TAG } from "./events";
  */
 export async function revalidateReportDecision(
   eventId: string,
-  action: "delete" | "keep",
+  action: "delete" | "keep" | "edit",
 ): Promise<void> {
   // Keeping a listing changes nothing a reader can see, so there is nothing to
   // clear — and busting the whole public tree for a no-op would cost a full
   // re-render of every page for no reason.
-  if (action !== "delete") return;
+  if (action === "keep") return;
   try {
     revalidateTag(EVENTS_TAG);
     revalidatePath("/", "layout");

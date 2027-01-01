@@ -147,7 +147,8 @@ ${
   const repBlock = (r: ReportRow) => {
     const down = reportActionUrl(base, r.row.id, "delete", secret);
     const keep = reportActionUrl(base, r.row.id, "keep", secret);
-    const rec = recommendationFor(r.result.verdict);
+    const fix = reportActionUrl(base, r.row.id, "edit", secret);
+    const rec = recommendationFor(r.result.verdict, r.row.kind);
     const alert = r.result.verdict === "supported";
     return `<div style="margin:0 0 16px;padding:14px 16px;border:1px solid ${alert ? "#a05c3b" : "#2a3550"};border-radius:10px;background:#131d33;">
 <div style="font-size:15px;color:#f2ecdd;margin:0 0 2px;">${esc(r.row.event_title)}</div>
@@ -157,12 +158,15 @@ ${
 ${r.result.note ? `<div style="${ROW_STYLE}">${esc(r.result.note)}</div>` : ""}
 ${r.result.evidence ? `<div style="${ROW_STYLE}color:#9aa3b5;">Evidence: ${esc(r.result.evidence)}</div>` : ""}
 <div style="margin-top:12px;">
+  <a href="${esc(fix)}" style="${rec === "fix-it" ? BTN_GO : BTN_KEEP}">Fix it</a>
   <a href="${esc(down)}" style="${BTN_DOWN}">Take it down</a>
   <a href="${esc(keep)}" style="${BTN_KEEP}">Keep it</a>
 </div>
 <div style="font-size:11.5px;color:#707a8d;margin-top:6px;">${esc(
       rec === "take-it-down"
         ? "Suggested: take it down."
+        : rec === "fix-it"
+          ? "Suggested: fix it."
         : rec === "keep-it"
           ? "Suggested: keep it."
           : "No suggestion — worth a look.",
@@ -209,6 +213,7 @@ ${section(`REPORTS (${reports.length})`, reports.map(repBlock).join(""))}
         verdictHeadline(r.result.verdict),
         r.result.note ?? "",
         r.result.evidence ? `Evidence: ${r.result.evidence}` : "",
+        `Fix it: ${reportActionUrl(base, r.row.id, "edit", secret)}`,
         `Take it down: ${reportActionUrl(base, r.row.id, "delete", secret)}`,
         `Keep it: ${reportActionUrl(base, r.row.id, "keep", secret)}`,
       ]

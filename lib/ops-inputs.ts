@@ -220,6 +220,7 @@ export async function gatherOpsInputs(): Promise<OpsInputs> {
           })
         : "Not checked yet — run `npm run inbox`.",
       actions: [
+        { label: "Fix it", href: reportActionUrl(site, r.id, "edit", secret) },
         { label: "Take it down", href: reportActionUrl(site, r.id, "delete", secret), danger: true },
         { label: "Keep it", href: reportActionUrl(site, r.id, "keep", secret) },
       ],

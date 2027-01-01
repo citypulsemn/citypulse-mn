@@ -16,10 +16,28 @@ export interface GeoResult {
   lng: number;
 }
 
+export interface GeoFeature {
+  center?: [number, number];
+  place_type?: string[];
+  relevance?: number;
+  /** The house number, on a numbered street address. */
+  address?: string;
+}
+
+/**
+ * Did Mapbox find THIS address, or only somewhere near it? It does not fail on a
+ * bad one: nonsense with "MN" on the end answers with the middle of Minnesota at
+ * relevance 1, and a wrong house number with the middle of the street.
+ */
+export function isExactAddress(f: GeoFeature): boolean {
+  return f.place_type?.[0] === "address" && Boolean(f.address) && (f.relevance ?? 0) >= 0.9;
+}
+
 export async function geocode(
   address: string,
   city = "",
   state = "MN",
+  exact = false,
 ): Promise<GeoResult | null> {
   if (!TOKEN) return null;
   // A blank address must not become a query for the city. "Minneapolis, MN" gets a
@@ -36,10 +54,11 @@ export async function geocode(
     const res = await fetch(url);
     if (!res.ok) return null;
     const data = (await res.json()) as {
-      features?: { center?: [number, number] }[];
+      features?: GeoFeature[];
     };
-    const center = data.features?.[0]?.center;
-    if (!center) return null;
+    const hit = data.features?.[0];
+    const center = hit?.center;
+    if (!center || (exact && !isExactAddress(hit))) return null;
     const [lng, lat] = center;
     return { lat, lng };
   } catch {

@@ -232,7 +232,7 @@ async function main() {
     console.log(
       `[inbox] ${r.verdict.toUpperCase().padEnd(13)} ${row ? `${row.event_title} @ ${row.event_venue}` : r.reportId}\n` +
         `                 ${verdictHeadline(r.verdict)}${r.note ? ` ${r.note}` : ""}` +
-        `\n                 → ${recommendationFor(r.verdict)}`,
+        `\n                 → ${recommendationFor(r.verdict, row?.kind)}`,
     );
     if (!dryRun) await saveReportCheck(r.reportId, r.verdict, r.note ?? null, r.evidence ?? null);
   }

@@ -1,4 +1,5 @@
 import { getPendingReports, REPORT_KIND_LABELS, REPORTER_ROLE_LABELS } from "@/lib/event-reports";
+import { reportActionUrl, reportActionSecret } from "@/lib/report-token";
 import { cancelReportedEvent, hideReportedEvent, dismissReport } from "@/lib/admin-actions";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +49,11 @@ export default async function AdminReportsPage() {
           </div>
 
           <div className="sub-actions">
+            {/* Same form the email's "Fix it" opens, so there is one editor for reports. */}
+            <a className="sub-approve" href={`${reportActionUrl("", r.id, "edit", reportActionSecret())}&from=admin`}>
+              Fix it
+            </a>
+
             {/* Primary: the event really was called off. The page stays up, marked
                 cancelled, so anyone holding a link (or a calendar entry) learns it. */}
             <form action={cancelReportedEvent}>

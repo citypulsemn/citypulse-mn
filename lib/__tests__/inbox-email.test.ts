@@ -67,6 +67,14 @@ describe("renderInboxEmail", () => {
     expect(subject).toMatch(/1 submission ready to publish/);
   });
 
+  it("a true wrong-details report suggests fixing, not hiding", () => {
+    const { html, text } = render([], [{ ...report, row: { ...report.row, kind: "wrong_details" } }]);
+    expect(html).toContain("Suggested: fix it.");
+    expect(html).not.toContain("Suggested: take it down.");
+    expect(text).toContain("Fix it: https://www.citypulsemn.com/report-action?id=r1&a=edit&t=");
+    expect(render([], [report]).html).toContain("Suggested: take it down.");
+  });
+
   it("signs each action differently, so a link cannot be edited into another", () => {
     const html = render([corrected], []).html;
     // &amp; in the href, because esc() escapes attributes — which is correct,
